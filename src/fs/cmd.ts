@@ -1,7 +1,7 @@
 import { TR } from "../lang.js";
 import { AST, ASTMgr } from "./astmgr.js";
 import { ASTParser } from "./astparser.js";
-import { Deduction } from "./formalsystem.js";
+import { Deduction, FormalSystem, Proposition } from "./formalsystem.js";
 import { FSGui } from "./gui.js";
 import { SavesParser } from "./savesparser.js";
 import { instantiateQuantifiers } from "./instantiate.js";
@@ -16,6 +16,12 @@ export class FSCmd {
     lastDeduction: string = null;
     private pendingExpansion?: AbortController;
     private failedQuery = false;
+    private undo?: {
+        system: FormalSystem;
+        propositions: Proposition[];
+        deductions?: string[];
+        restore: () => void;
+    };
     savesParser = new SavesParser;
     // onsave: () => string;
     // onload: (s: string) => void;
@@ -188,7 +194,7 @@ export class FSCmd {
             }
             // cmd, only for empty cmdbuffer
             if (value && this.cmdBuffer.length === 0) {
-                const unlockedCmd = ["pop", "clear"];
+                const unlockedCmd = ["pop", "clear", "prune", "undo"];
                 if (!document.getElementById("hyp-btn").classList.contains("hide")) unlockedCmd.push("hyp");
                 if (!document.getElementById("macro-btns").classList.contains("hide")) unlockedCmd.push("entr", "del", "inln");
                 if (!document.getElementById("dir-btn").classList.contains("hide")) unlockedCmd.push("mkdir");
@@ -220,6 +226,7 @@ export class FSCmd {
             this.gui.cmdBtns.forEach(e => {
                 e.disabled = false;
             });
+            this.updateUndoButton();
         } else {
             this.onEsc();
         }
@@ -248,6 +255,8 @@ export class FSCmd {
                 // case "help": return this.execHelp();
                 case "clear": return this.execClear();
                 case "pop": return this.execPop();
+                case "prune": return this.execPrune();
+                case "undo": return this.execUndo();
                 case "meta": return await this.execMetaDeduct();
             }
             if (this.gui.unlockedMacro) switch (cmdBuffer[0]) {
@@ -820,7 +829,7 @@ export class FSCmd {
             // ["m", pos, null, name]
             formalSystem.addMacro(this.cmdBuffer[3], "录制*");
             this.gui.addToDeductions(this.cmdBuffer[3], this.cmdBuffer[1]);
-            this.execClear();
+            this.execClear(false);
         } catch (e) {
             this.clearCmdBuffer();
             this.gui.hintText.innerText = e;
@@ -859,10 +868,55 @@ export class FSCmd {
             this.gui.updateDeductionList();
         }
     }
-    execPop() {
-        this.gui.formalSystem.removePropositions(1);
-        this.gui.updatePropositionList(true);
+    private canUndo() {
+        const undo = this.undo;
+        const { formalSystem, deductions } = this.gui;
+        return !!undo && undo.system === formalSystem &&
+            undo.propositions.length === formalSystem.propositions.length &&
+            undo.propositions.every((p, i) => p === formalSystem.propositions[i]) &&
+            (!undo.deductions || (undo.deductions.length === deductions.length &&
+                undo.deductions.every((d, i) => d === deductions[i])));
+    }
+    updateUndoButton() {
+        if (this.cmdBuffer.length) return;
+        if (!this.canUndo()) this.undo = undefined;
+        this.gui.cmdBtns.forEach(button => {
+            if (button.id === "proof-undo-btn") button.disabled = !this.undo;
+        });
+    }
+    discardUndo() {
+        this.undo = undefined;
+        this.updateUndoButton();
+    }
+    private rememberUndo(restore: () => void, deductions?: string[]) {
+        const system = this.gui.formalSystem;
+        this.undo = { system, propositions: system.propositions.slice(), deductions, restore };
+    }
+    private execUndo() {
+        const undo = this.canUndo() ? this.undo : undefined;
+        this.undo = undefined;
+        if (undo) {
+            undo.restore();
+            if (undo.deductions) this.gui.updateDeductionList();
+            this.gui.updatePropositionList(true);
+        }
         this.clearCmdBuffer();
+        if (!undo) this.gui.hintText.innerText = TR("没有可撤销的操作");
+    }
+    private updatePropositionsWithUndo(change: () => boolean) {
+        const fs = this.gui.formalSystem;
+        const before = fs.propositions.slice();
+        if (change()) {
+            this.rememberUndo(() => { fs.propositions = before; });
+            this.gui.updatePropositionList(true);
+        }
+        this.clearCmdBuffer();
+    }
+    execPop() {
+        this.updatePropositionsWithUndo(() => !!this.gui.formalSystem.propositions.pop());
+    }
+    private execPrune() {
+        this.updatePropositionsWithUndo(() => this.gui.formalSystem.retainLastPropositionProof());
     }
     execDel() {
         if (this.cmdBuffer.length === 1) {
@@ -870,17 +924,23 @@ export class FSCmd {
             return;
         }
         try {
-            const pos = this.gui.deductions.indexOf(this.cmdBuffer[1]);
+            const name = this.cmdBuffer[1];
+            const pos = this.gui.deductions.indexOf(name);
             if (pos === -1) throw TR("列表中无此规则");
-            const toRemove: string[] = [this.cmdBuffer[1]];
-            this.gui.formalSystem.removeDeduction(this.cmdBuffer[1]);
+            const previous = this.gui.deductions.slice();
+            const toRemove: string[] = [name];
+            const restoreRule = this.gui.formalSystem.removeDeductionWithUndo(name);
             for (const d of this.gui.deductions) {
-                if (!d.startsWith("< f >") && d !== this.cmdBuffer[1] && !this.gui.getDeduction(d)) {
+                if (!d.startsWith("< f >") && d !== name && !this.gui.getDeduction(d)) {
                     toRemove.push(d);
                 }
             }
             this.gui.removeDeductionFolderCount(toRemove);
             this.gui.deductions = this.gui.deductions.filter(d => !toRemove.includes(d));
+            this.rememberUndo(() => {
+                restoreRule?.();
+                this.gui.deductions = previous;
+            }, this.gui.deductions.slice());
             this.gui.updateDeductionList();
             this.gui.updatePropositionList(true);
             this.clearCmdBuffer();
@@ -961,6 +1021,7 @@ export class FSCmd {
         try {
             const pos = this.gui.deductions.indexOf(this.cmdBuffer[1]);
             this.gui.formalSystem.renameDeduction(this.cmdBuffer[1], this.cmdBuffer[2]);
+            this.discardUndo();
             if (pos !== -1) {
                 this.gui.deductions[pos] = this.cmdBuffer[2];
             }
@@ -973,7 +1034,13 @@ export class FSCmd {
             return;
         }
     }
-    execClear() {
+    execClear(recordUndo = true) {
+        if (recordUndo) return this.updatePropositionsWithUndo(() => {
+            const fs = this.gui.formalSystem;
+            if (!fs.propositions.length) return false;
+            fs.removePropositions();
+            return true;
+        });
         this.gui.formalSystem.removePropositions();
         this.gui.updatePropositionList(true);
         this.clearCmdBuffer();

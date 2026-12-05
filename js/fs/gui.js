@@ -592,6 +592,7 @@ export class FSGui {
         }, true, this.sysfns.map(e => e[2]));
     }
     updatePropositionList(refresh) {
+        this.cmd.updateUndoButton();
         if (this.skipRendering)
             return;
         this.updateGuiList("p", this.formalSystem.propositions, this.propositionList, (p) => true, (p, itInfo, it, pname) => {
@@ -671,6 +672,7 @@ export class FSGui {
         this.draggerP.attachIdxListener();
     }
     updateDeductionList() {
+        this.cmd.updateUndoButton();
         if (this.skipRendering)
             return;
         const types = new Set;
