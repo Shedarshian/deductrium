@@ -4,7 +4,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0" />
     <meta charset="UTF-8">
     <title>Deductrium</title>
-    <link href="gui.css" rel="stylesheet" type="text/css">
+    <link href="_releases/befef8e735586f40ac1d8f191693539bd9e60037/gui.css" rel="stylesheet" type="text/css">
 </head>
 
 <body>
@@ -231,23 +231,23 @@
                 </div>
             </div>
             <div class="cmd-btns">
-                <button id="hyp-btn" class="hide">假设(hyp)</button>
-                <button>推理(d)</button>
-                <button>回退定理(pop)</button>
-                <button class="danger">清空定理(clear)</button>
-                <button>清理无关步骤(prune)</button>
-                <button id="proof-undo-btn" disabled>撤销(undo)</button>
+                <button id="hyp-btn" class="hide" data-command="hyp">假设(hyp)</button>
+                <button data-command="d">推理(d)</button>
+                <button data-command="pop">回退定理(pop)</button>
+                <button class="danger" data-command="clear">清空定理(clear)</button>
+                <button data-command="prune">清理无关步骤(prune)</button>
+                <button id="proof-undo-btn" data-command="undo" disabled>撤销(undo)</button>
                 <span id="macro-btns" class="hide">
-                    <button>录制宏(m)</button>
-                    <button class="danger">删除宏(del)</button>
-                    <button>查看宏(entr)</button>
-                    <button>展开宏(inln)</button>
-                    <button id="rename-btn" class="hide">更名宏(rename)</button>
-                    <button id="dir-btn" class="hide">新文件夹(mkdir)</button>
+                    <button data-command="m">录制宏(m)</button>
+                    <button class="danger" data-command="del">删除宏(del)</button>
+                    <button data-command="entr">查看宏(entr)</button>
+                    <button data-command="inln">展开宏(inln)</button>
+                    <button id="rename-btn" class="hide" data-command="rename">更名宏(rename)</button>
+                    <button id="dir-btn" class="hide" data-command="mkdir">新文件夹(mkdir)</button>
                     <span id="meta-macro-btns" class="hide">
-                        <button>添加元宏(mm)</button>
+                        <button data-command="mm">添加元宏(mm)</button>
                     </span>
-                    <button id="instantiate-btn" class="hide">量词实例化(inst)</button>
+                    <button id="instantiate-btn" class="hide" data-command="inst">量词实例化(inst)</button>
                 </span>
             </div>
             <div class="hide" id="copygateD-wrapper"><label>待证命题：</label><span id="copygateD"></span></div>
@@ -307,7 +307,7 @@
         </div>
     </div>
 </body>
-<script type="module" src="js/game.js">
+<script type="module" src="_releases/befef8e735586f40ac1d8f191693539bd9e60037/js/game.js">
 </script>
 
 </html>
