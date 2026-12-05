@@ -543,8 +543,11 @@ export class FormalSystem {
         return name === deductionIdx || res.includes(name);
     }
     removeDeduction(name: string) {
+        return !!this.removeDeductionWithUndo(name);
+    }
+    removeDeductionWithUndo(name: string): (() => void) | null {
         if (!this.generateDeduction(name)) throw TR("规则名称 ") + name + TR(" 不存在");
-        if (this.getDeductionTokens(name).length > 1) return false; // this is composed, ignore it
+        if (this.getDeductionTokens(name).length > 1) return null; // composed rules can be removed from the list only
         const composedDs = [];
         for (const [n, d] of Object.entries(this.deductions)) {
             if (!this.isMacro(d)) continue;
@@ -566,23 +569,21 @@ export class FormalSystem {
             }
         }
 
-        if (name.startsWith("dc")) {
-            this.consts.delete(name.slice(2));
+        const symbols = { dc: this.consts, df: this.fns, dv: this.verbs }[name.slice(0, 2)];
+        const symbol = name.slice(2);
+        const removedSymbol = symbols?.delete(symbol);
+        const removedRules = new Map<string, Deduction>();
+        for (const rule of [name, ...composedDs]) {
+            const deduction = this.deductions[rule];
+            if (deduction && this.generated.get(rule) !== deduction) removedRules.set(rule, deduction);
+            delete this.deductions[rule];
         }
-
-        if (name.startsWith("df")) {
-            this.fns.delete(name.slice(2));
-        }
-
-        if (name.startsWith("dv")) {
-            this.verbs.delete(name.slice(2));
-        }
-        for (const d of composedDs) {
-            delete this.deductions[d];
-        }
-        delete this.deductions[name];
         this.invalidateGenerated();
-        return true;
+        return () => {
+            this.invalidateGenerated();
+            for (const [rule, deduction] of removedRules) this.deductions[rule] = deduction;
+            if (removedSymbol) symbols.add(symbol);
+        };
     }
     renameDeduction(oldname: string, newname: string) {
         if (this.getDeductionTokens(oldname).length > 1 || this.getDeductionTokens(newname).length > 1) throw TR("无法重命名快速元规则");
@@ -818,6 +819,31 @@ export class FormalSystem {
                 this.propositions.pop();
             }
         }
+    }
+    retainLastPropositionProof() {
+        const propositions = this.propositions;
+        if (propositions.length < 2) return false;
+
+        const needed = new Set([propositions.length - 1]);
+        // A proof step can only reference earlier propositions.
+        for (let i = propositions.length - 1; i >= 0; i--) {
+            if (!needed.has(i)) continue;
+            for (const condition of propositions[i].from?.conditionIdxs ?? []) needed.add(condition);
+        }
+        if (needed.size === propositions.length) return false;
+
+        const newIndices: number[] = [];
+        const kept: Proposition[] = [];
+        for (const [i, proposition] of propositions.entries()) {
+            if (!needed.has(i)) continue;
+            newIndices[i] = kept.length;
+            const { from } = proposition;
+            kept.push(from ? { ...proposition, from: {
+                ...from, conditionIdxs: from.conditionIdxs.map(condition => newIndices[condition])
+            } } : proposition);
+        }
+        this.propositions = kept;
+        return true;
     }
     private _getNewIndex(i: number, j: number, k: number): number {
         if (k === i) {

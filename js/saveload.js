@@ -61,7 +61,7 @@ export class GameSaveLoad {
     stateChange(game) {
         if (this.stateChangeTimer === false) {
             this.stateChangeTimer = setTimeout(() => {
-                this.save(game);
+                this.save(game, undefined, true);
                 this.stateChangeTimer = false;
             }, this.timeOut);
         }
@@ -96,13 +96,15 @@ export class GameSaveLoad {
             }
         }
     }
-    save(game, dom) {
+    save(game, dom, keepUndo = false) {
         const fsdata = new FsSavesParser().serialize(game.fsGui);
         const hydata = new HySavesParser().serialize(game.hyperGui.world);
         const ttdata = new TtSavesParser().serialize(game.ttGui);
         const globaldata = this.serialize(game);
         const data = this.serializeStr([globaldata, hydata, fsdata, ttdata].join(splittor));
         localStorage.setItem(this.storageKey, data);
+        if (!keepUndo)
+            game.fsGui.cmd.discardUndo();
         if (!dom)
             return data;
         dom.value = data;
