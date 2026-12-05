@@ -57,9 +57,11 @@ export class FSGui {
         this.deductions = arrD;
         this.sysfns = iniSysFnList();
         cmdBtns.forEach(btn => {
+            const command = btn.dataset.command ?? btn.textContent.match(/\(([^()]+)\)\s*$/)?.[1];
+            if (!command) return;
             btn.addEventListener("click", () => {
                 if (this.cmd.cmdBuffer.length) return;
-                this.cmd.cmdBuffer.push(btn.innerText.replace(/.+\((.+)\)/g, "$1"));
+                this.cmd.cmdBuffer.push(command);
                 this.cmd.execCmdBuffer();
             });
         });

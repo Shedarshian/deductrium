@@ -30,8 +30,23 @@ jobs:
           mkdir -p _site/model-theory
           git archive origin/main index.html gui.css js src readme.md readme_en.md | tar -x -C _site
           git archive origin/feature/model-theory index.html gui.css js src readme.md readme_en.md | tar -x -C _site/model-theory
+          main_revision=$(git rev-parse origin/main)
+          model_revision=$(git rev-parse origin/feature/model-theory)
+
+          # Keep each version's JavaScript module graph at a release-specific URL.
+          version_assets() {
+            local site=$1 release="_releases/$2"
+            mkdir -p "$site/$release"
+            cp -r "$site/js" "$site/src" "$site/gui.css" "$site/$release/"
+            sed -i \
+              -e "s|href=\"gui.css\"|href=\"$release/gui.css\"|" \
+              -e "s|src=\"js/game.js\"|src=\"$release/js/game.js\"|" \
+              "$site/index.html"
+          }
+          version_assets _site "$main_revision"
+          version_assets _site/model-theory "$model_revision"
           touch _site/.nojekyll
-          node -e 'const fs = require("fs"); const cp = require("child_process"); fs.writeFileSync("_site/versions.json", JSON.stringify({main: cp.execSync("git rev-parse origin/main", {encoding: "utf8"}).trim(), modelTheory: cp.execSync("git rev-parse origin/feature/model-theory", {encoding: "utf8"}).trim()}, null, 2) + "\n")'
+          node -e 'const [main, modelTheory] = process.argv.slice(1); require("fs").writeFileSync("_site/versions.json", JSON.stringify({main, modelTheory}, null, 2) + "\n")' "$main_revision" "$model_revision"
 
       - name: Update the generated gh-pages branch
         shell: bash
@@ -42,6 +57,16 @@ jobs:
           else
             git worktree add --detach publish-tree HEAD
             git -C publish-tree switch --orphan gh-pages
+          fi
+          # A cached page from the preceding release still needs its original modules.
+          if [[ -f publish-tree/versions.json ]]; then
+            previous_main=$(node -p 'require("./publish-tree/versions.json").main')
+            previous_model=$(node -p 'require("./publish-tree/versions.json").modelTheory')
+            for release in "_releases/$previous_main" "model-theory/_releases/$previous_model"; do
+              if [[ -d "publish-tree/$release" && ! -d "_site/$release" ]]; then
+                cp -a "publish-tree/$release" "_site/$release"
+              fi
+            done
           fi
           rsync -ac --delete --exclude=.git _site/ publish-tree/
           git -C publish-tree config user.name 'github-actions[bot]'
