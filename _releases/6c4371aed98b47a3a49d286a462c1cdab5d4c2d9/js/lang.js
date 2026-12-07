@@ -1,29 +1,28 @@
 import { blockMap } from "./hy/maploader.js";
-
 class LangMgr {
-    lang: string = 'en';
-    textNodes: Array<HTMLElement>;
+    lang = 'en';
+    textNodes;
     init() {
         // this.textNodes = document.querySelectorAll("label") as any as Array<HTMLElement>;
-        this.textNodes = document.querySelectorAll("h3,button,.achievement div,label") as any as Array<HTMLElement>;
+        this.textNodes = document.querySelectorAll("h3,button,.achievement div,label,legend,#deduct-layout-settings option");
         for (const d of this.textNodes) {
             d.setAttribute("data-tr", d.innerText);
         }
-        for (const d of document.querySelectorAll("p[data-tr-mark]") as any as Array<HTMLElement>) {
+        for (const d of document.querySelectorAll("p[data-tr-mark]")) {
             d.setAttribute("data-tr", d.innerHTML);
         }
-        this.setLang(
-            localStorage.getItem("lang") || (navigator.languages.join(",").includes("zh") ? "zh" : "en")
-        );
+        this.setLang(localStorage.getItem("lang") || (navigator.languages.join(",").includes("zh") ? "zh" : "en"));
     }
-    setLang(lang: string) {
+    setLang(lang) {
         this.lang = lang;
         localStorage.setItem("lang", lang);
         for (const d of this.textNodes) {
-            if (d.childNodes[1]) (d.childNodes[1] as Text).data = TR(d.getAttribute("data-tr"));
-            else d.innerText = TR(d.getAttribute("data-tr"));
+            if (d.childNodes[1])
+                d.childNodes[1].data = TR(d.getAttribute("data-tr"));
+            else
+                d.innerText = TR(d.getAttribute("data-tr"));
         }
-        for (const d of document.querySelectorAll("p[data-tr-mark]") as any as Array<HTMLParagraphElement>) {
+        for (const d of document.querySelectorAll("p[data-tr-mark]")) {
             d.innerHTML = TR(d.getAttribute("data-tr"));
         }
         for (const v of blockMap.values()) {
@@ -51,8 +50,6 @@ class LangMgr {
         "获取指南针": "Obtain Compass",
         "解锁否定公理a3\n即符号“¬”（~）": "Unlock Negation Axiom a3 \n and symbol “¬” (~)",
         "提示：录制宏会将\n整个定理列表\n保存到推理规则表中\n“$xxx”可被任意替换使用": "Hint: Recording macro will save\nthe entire [P] list\nto the deduction rule table\n“$xxx” can be replaced with anything",
-
-
         "[D]表中推理规则都是这样的形式：\n( A1, A2, ...An ⊢ C )\n它代表若A1、A2、... An\n都是[P]定理表中的定理\n则执行该规则后\n就能把C加入到定理表[P]中": "Deduction rules in table [D]\nhave the following form:\n( A1, A2, ...An ⊢ C )\nThis means that if A1, A2, ... An\nare all theorems in theorem table [P]\nthen after applying the rule\nC can be added to theorem table [P]",
         "$开头的东西叫替换变量\n它可以替换成任何表达式\n系统会根据你选择的条件\n尝试自动匹配出它们的值\n无法确定时会让你直接输入表达式": "Items beginning with $\nare called substitution variables\nThey may be replaced by any expression\nThe system will try to infer their values\nautomatically from the premises you select\nIf it cannot determine them\nyou will be asked to enter an expression manually",
         "请尝试使用某个推理规则\n得到定理a>(a>a)\n从而可以通过门\na>(a>a)\n#p": "Try using a deduction rule\nto derive the theorem a>(a>a)\nso that you can pass the gate\na>(a>a)\n#p",
@@ -64,8 +61,6 @@ class LangMgr {
         "被耗光了推理素\n但不想重置游戏？\n请跟我来！": "Ran out of Deductrium\nbut don't want to reset the game?\nFollow me!",
         "只有没解锁拆门技能\n且推理素余额小于4µg\n才能通过此门\n#救济站": "Only players who have not unlocked\nthe gate destruction skill\nand have less than 4 µg of Deductrium\nmay pass through this gate\n#ReliefStation",
         "请向前走40格\n领取救济站发放的\n！！~免费推理素~！！\n5 µ g ！": "Please move forward 40 tiles\nto collect the relief station's\n!! ~FREE DEDUCTRIUM~ !!\n5 µ g !",
-
-
         "解锁假设\n注意：定理表中若有假设\n不可开启对应门#p\n假设是用来录制宏的": "Unlock Hypotheses\nNote: If there are hypotheses in [P] list\nthe Gate #p cannot be opened\nHypotheses are for recording macro",
         "将定理列表清空后添加假设\n录制成宏后假设将作为\n推理条件出现在\n推出符号“⊢”前": "To add hypotheses, you need to\n clear the [P] list first.\nAfter recorded as a macro, the hypotheses\n will occur as conditions\nbefore the turnstile symbol “⊢”",
         "解锁拆门技能\n通过门后将其拆除\n提示：考虑逆否命题\n（建议推出否定爆炸后\n再探索前方系列谜题）": "Unlock gate destruction skill:\nRemove gates after passing through them\nHint: Consider contrapositive statements\n(recommend to get the principle of explosion\nbefore exploring the puzzles ahead)",
@@ -93,7 +88,6 @@ class LangMgr {
         "解锁完备性元定理\n（命题逻辑自动推理）": "Unlock Completeness Metatheorem\n(Automated propositional logic reasoning)",
         "解锁拆门技能奖励方块前方\n可解锁<>、&、|逻辑符号\n然后有很多推理素奖励": "You can unlock logical symbols <>, & and |\nAhead of the gate destruct skill reward\nThen, there are many deductriums",
         "解锁一阶逻辑\n量词公理a4、a5、a6\n与公理模式元规则mq\n建议先前往介绍\n量词、公式那条路\n后面再来公理a4相关关卡": "Unlock 1st-order logic\nQuantifier Axioms a4, a5, a6\nand Axiom Schema Meta-rule mq\nRecommend: first go to the path\n introducing quantifiers and formulas\nThen back to the Axiom a4 later",
-
         "解锁当且仅当（互推）\n逻辑符号“↔”（<>）": "Unlock iff (mutual implication)\nLogical symbol “↔” (<>)", "解锁逆演绎元定理": "Unlock inverse deduction metatheorem", "解锁组合元定理": "Unlock combination metatheorem", "组合元定理将两个\n带条件的推理规则a与b\n自动匹配组合成\n一条规则“:a,b”\n比如推理规则\n“:a7,<a1”将自动得到\n⊢ $1 > ($0=$0)": "Combination metatheorem \nautomatically matches 2 \nconditional deduction rules\n a and b into one rule \":a,b\"\nE.g., deduction rule\":a7,<a1”\n will be ⊢ $1 > ($0=$0)", "快捷执行元规则：\n可输入元规则名字前方括号内\n的字符前缀加上推理规则名\n来执行元规则。该方式生成的新规则\n不列入推理规则表中": "Quick execute metarule:\nEnter prefix between '[' and ']' \nbefore metarule name, then follow\n deduction rule name\nto execute metarule.\nNew rules generated this way\nwill not  be added to [D] rule table", "“∀”(V)叫做量词\n量词后紧跟的叫变量\n冒号后的公式叫\n该量词的管辖范围\n整个V$0:$1是公式": "“∀” (V) is called quantifier symbol\nAfter quantifier is variable\nFormula after colon is called\nscope of this quantifier\nWhole expression V$0:$1 is formula", "公理a6解读：\n#nf($0,$1)的值为$0\n外加验证变量$1不在\n表达式$0中自由出现\n(nf为not free缩写)": "Axiom a6 interpretation:\nValue of #nf($0,$1) is $0\nwith verifying variable $1 not free \nin expression $0\n('nf' is for not free)", "验证#nf(Vx:$0,$1)\n有两种情况：\n1.若x为$1，则\n$1不在Vx:$0中自由出现\n若$0中有x,我们说\nx被量词约束": "To verify #nf(Vx:$0,$1)\nThere's two cases. Frist case:\nIf x is $1, then\n variable x is not free in Vx:$0\nIf x occurs in $0, we say\nx bound by quantifier", "2.若x不是$1\n则#nf(Vx:$0,$1)=\nVx:#nf($0,$1)\n即$1在Vx:$0中是否自由出现\n取决于$1在$0中是否自由出现": "2. If x is not $1\nthen #nf(Vx:$0,$1)=\nVx:#nf($0,$1)\ni.e., whether $1 is free in Vx:$0\ndepends on whether $1 is free in $0", "由于$开头的公式或项\n在录制宏后可替换成任意值\n无法确定时\n#nf函数将保留": "Since $-prefixed formulas or terms\ncan be replaced with any value in macro usage\n#nf function remains when there's uncertainty", "你永远别想拿到这个奖励！": "You'll never get this reward!", "公理a4解读：\n#rp($0,$1,$2)的值\n为将$0中自由出现的$1\n全替换为$2后的新值\n(即replace)": "Axiom a4 interpretation:\nValue of #rp($0,$1,$2)\nis to replace all free $1 in $0\nwith $2\n('rp' is for replace)", "假设中若有未化简的#rp函数\n会导致匹配机制失效\n因此会被系统禁止": "If an unreduced #rp function\n occurs in hypotheses,\n the matching mechanism will fail.\nThis will not be allowed",
         "补充量词换名相关规则礼包": "Obtain a Toolkit for Renaming Variables in quantifiers",
         "解锁替换元定理中\n可跨越量词E!进行替换": "Unlock Replacement across the quantifier E!\nIn the IFF Metatheorem",
@@ -104,7 +98,6 @@ class LangMgr {
         "尝试执行规则\">veve.Vcn\"\n试试一键证明\n“解锁特称元定理”方块\n旁边的定理": "Try executing the rule \">veve.Vcn\"\nto proof the theorem next to the\n\"Unlock Particularization Metatheorem\" block",
         "解锁特称元定理": "Unlock Existential Metatheorem",
         "集合论中直接定义：\n0={}，S(x)=xU{x}\n若皮亚诺公理此时\n不限制只对数推理的话\n会推出矛盾": "In set theory, we have definitions: \n0={} and S(x)=x∪{x}\nIf the Peano axioms\nare not restricted to natural numbers\nthis leads to a contradiction",
-
         "解锁直接重命名\n推理规则的能力": "Unlock the ability \nto directly rename[D] rules.",
         "解锁建立文件夹\n整理规则列表的能力": "Unlock the ability \nto create folders\nto organize the list of [D] rules.",
         "解锁用斜体区分\n显示项与公式": "Unlock the use of italics \nto distinguish terms and formulas.",
@@ -144,7 +137,6 @@ class LangMgr {
         "解锁序关系谓词符号\n“≤”(<=)与“≥”(>=)": "Unlock the order relation\n predicate symbols\n“≤”(<=) and “≥”(>=).",
         "解锁整除谓词“∣”(/|)": "Unlock the divisibility\n predicate “∣”(/|).",
         "获得常见\n加法乘法性质定理\n大礼包！": "Obtain a tookit of common\ntheorems on the properties of\n addition and multiplication!",
-
         "提示：解锁差集符号“\\”\n需要先解锁有序数对\n或重新证明皮亚诺公理": "Hint: To unlock the difference symbol “\\”\n you need to unlock the ordered pair\nor to re-prove the Peano Axioms.",
         "向前走获得错误的\napn5公理apn5x\n该公理只能在前方\n门后的区域中使用": "Go forward and get the incorrect\napn5 axiom: apn5x.\nThis axiom can only be used in the area\nbeyond the gate ahead.",
         "向前走获得错误的\nasep公理asepx\n该公理只能在前方\n门后的区域中使用": "Go forward and get the incorrect\nasep axiom: asepx.\nThis axiom can only be used in the area\nbeyond the gate ahead.",
@@ -165,8 +157,6 @@ class LangMgr {
         "获得错误公理apn5x": "Obtain the incorrect axiom apn5x.",
         "退出该门前请\n清除所有依赖错误公理\n的定理与规则！\n然后执行“del asepx”\n(该门为自动门，且无法被拆)\n#imm": "Before exiting this gate,\nplease clear all props and rules\nthat rely on the incorrect axiom!\nThen execute “del asepx”\n(This gate is automatic and cannot be destructed)\n#imm",
         "获得错误公理asepx": "Obtain the incorrect axiom asepx",
-
-
         "卡住了？前往序数\nω³+ω²3+ω5+7查看\n证明并集符号U合法性的提示": "Got Stucked? Go to the ordinal\nω³+ω²3+ω5+7 to see a hint \nfor proving the legality\n of the union symbol U.",
         "解锁后命令行输入.3+4\n可生成规则⊢3+4=7\n乘法同理": "After unlocking, enter \".3+4\"\nin the command line to\n generate the rule ⊢3+4=7.\nMultiplication is also supported.",
         "解锁所有正常计算机\n能表示的自然数常量\n且可自动计算加法与乘法": "Unlock all natural number constants\nrepresentable by a normal computer\nand enables automatic calculation\n of addition and multiplication.",
@@ -175,9 +165,7 @@ class LangMgr {
         "这听起来有点复杂\n你可以花钱买这个引理\n它还能构造幂集、\n自然数集等集合哦": "This sounds a bit complicated.\nYou can buy this lemma;\nit can also construct the power set,\n natural numbers, and other sets.",
         "解锁引理“.filter”": "Unlock the lemma \".filter\"",
         "我们这样构造aUb：\nUnion({a,b})": "We can construct \n\"aUb\" by: Union({a,b})",
-
         "解锁简化显示#nf等系统函数": "Unlock Display Omitted \n System Functions e.g. #nf(...)",
-
         "公理a4解读：\n#rp($0,$1,$2)执行替换前\n还会外加验证$0中\n可将$1替换为$2": "Axiom a4 interpretation:\nExpression #rp($0,$1,$2)\nwill verify that\nAll $1 in $0 can be replaced with $2\nBefore replacement execution", "若本来自由出现的变量\n替换后被量词约束\n则不可替换": "If free variable becomes bound\n by quantifier after replacement\n this replacement can't be allowed", "例如#rp(~Vy:(x=y),x,y)\n系统将验证失败\n": "E.g., #rp(~Vy:(x=y),x,y)\n#rp verification will fail\n", "带第四个参数的\n#rp函数可部分替换\n输入数字指定仅替换\n第几个出现的变量\n数字0表示全部替换\n负数代表倒数第几个出现的变量": "#rp functions allow partial \nreplacement with fourth parameter\nEnter number to specify replacing only the\nnth occurrence of variable\n0 means replace all\nNegative numbers mean nth from end", "注意：变量都是“项”\n不能说某项为真或假\n只有公式才能讨论其真假\n纯命题逻辑都是公式\n即都可判断真假": "Note: Variables are all \"terms\"\nWe can't say term is true/false\nOnly formulas can be assigned\n with True or False\nPure propositional logic are all formulas\nie, all can be judged true/false", "谓词属于“∈”（@）与\n相等“=”只能连接项\n连接后的整体是公式\n如x@y与x=y都是公式\n它们都能谈论真假": "Predicates like “∈” (@) and\nequality “=” can only connect terms\nAfter connection, the expression\n becomes formula\nE.g., x@y and x=y are both formulas\nThey can all be assigned with truth values", "所有命题逻辑连词符号\n即>、<>、~、&、|\n都只能连接公式\n不能直接连接项\n连接后的整体也是公式": "All propositional logic connective\nsymbols, ie, >, <>, ~, &, |\ncan only connect formulas\nThey can't directly connect terms\nAfter connection, the expression is also formula", "比如输入Vx:x>x\n系统会报错\n因为x出现在V后\n就判定x为变量\n而“>”不能连接变量": "E.g., enter Vx:x>x\nYou will get an error\nBecause x occurs after V as a variable\nbut \">\" cannot connect variables", "a8公理使用提示1\n若想把$a=$b中的$b替换成$c\n写“#rp($a=$b,$b,$c,0)”\n会发现系统无法计算#rp函数\n因为$a的值不确定，\n不能判断是否会\n也包含$b并参与替换。": "Axiom a8 usage tip 1\nTo replace $b with $c in $a=$b\nyou'll find that system cannot execute \nreplacement expression “#rp($a=$b,$b,$c,0)”\nBecause value of $a is uncertain\n it may participates in replacement\n if it also contains $b", "a8公理使用提示2\n若想把$a=$b中的$a替换成$c\n写“#rp($a=$b,$a,$c,1)”\n则没问题，因为$a第一个出现\n是一定要被替换的。因此\n让系统只替换第一个变量\n不再管后面的变量即可": "Axiom a8 usage tip 2\nTo replace $a with $c in $a=$b\nwe can write “#rp($a=$b,$a,$c,1)”,\n because $a occurs first so it must be replaced\n Therefore let system replace only first variable\nand ignore latter variables", "导航提示：\n1.这里离解锁皮亚诺公理\nZFC公理与类型层\n仅有三个方块距离了，\n2.旁边有着#nf与<>的门后\n可解锁一阶逻辑大礼包": "Navigation tips:\n1. Here is only 3 blocks away from unlocking \nPeano axioms, ZFC axioms and type layers\n2. Behind gate with #nf and <>, you can\nunlock useful 1st-order logic toolkit", "连续消除两个量词\n需要局部变量机制：\n由“#”开头的叫局部变量\n它保证与一切“$XX”的值都不同\nZFC集合论后不远的包含符号\n周围有详细介绍使用方法": "Eliminating 2 quantifiers consecutively\nneeds local variable mechanism:\nLocal variable started with “#”\nGuarantes different from all “$XX” values\nNear inclusion symbol behind ZFC set Theroy\nThere're detailed usage instructions around", "解锁一阶逻辑大礼包": "Unlock useful first-order logic\n theorem toolkit", "解锁类型层": "Unlock type layer", "解锁皮亚诺公理\napn1 - apn5\n与10以内数字定义": "Unlock Peano axioms\napn1 - apn5\nand definitions for numbers ≤10", "解锁ZFC集合论\n外延公理(aExt)": "Unlock ZFC set theory\naxiom of extensionality (aExt)", "卡住了？可交钱绕行": "Stucked? Pay deductrium to bypass", "其实若解锁了\n互推替换元定理\n就可直接生成：\n先证( ⊢ (~(($0>$1) > ~($1>$0)) <> ($0<>$1)))\n然后使用元定理\n把aExt的内容作为$$2\n$$3填0（意思为全部替换）": "If unlocked IFF metatheorem\n you can directly generate:\nFirst prove ( ⊢ (~(($0>$1) > ~($1>$0)) <> ($0<>$1)))\nThen use metatheorem:\nEnter aExt content as $$2\nthen enter 0 as $$3 (meaning replace all)", "如果用不惯或未解锁元定理\n也可使用一阶逻辑大礼包中的\n“.<>rxx”系列推理宏规则\n结合“.<>s”、“.<>t”、“.<>1”等\n手动等价代换得到": "If not used to or not unlocked metatheorem\nyou can also use \".<>rxx\" series macro rules\nin first-order logic toolkit\ncombine with \".<>s\", \".<>t\", \".<>1\", etc.\nto manually get equivalent substitution for iff", "解锁量词符号\n“∃”(E)": "Unlock quantifier symbol\n“∃”(E)", "解锁条件概括元定理\n并拆除门#V\n(门#V后解锁概括元定理)": "Unlock conditional generalization metatheorem\nand destruct gate #V\n(Unlock Generalization metatheorem behind gate #V)", "该门后可解锁概括元定理\n#V": "Generalization metatheorem #V\ncan be unlocked behind this gate", "条件概括元定理可把\n定理的所有条件和结论\n都加上相同的量词": "Conditional generalization metatheorem\n can add same quantifier to all conditions \nand conclusions of a given deduction rule", "概括元定理是说\n若定理的所有条件\n都没自由出现$0\n则可单独在结论中\n加上量词V$0": "Generalization metatheorem states that\nif all conditions of a rule\nhave no free occurrence of $0\nthen quantifier V$0 can be added to conclusion", "解锁ZFC集合论\n分离公理(aSep)": "Unlock ZFC set theory\naxiom of separation (aSep)", "由于我们通过a7公理\n知道z=z是对的，因此\n~z=z是错的，\n继而有z@x & ~z=z是错的\n则与之等价的z@y也是错的": "Since via axiom a7\n we know z=z is true, thus\n~z=z is false,\nthus z@x & ~z=z is false\nThen equivalent z@y is also false", "具体做法：先证明$zz ⊢ \n($zy<>($zx&~$zz)) <> ~$zy\n(提示：命题逻辑自动推理\n元规则可一键完成该证明)\n然后将$XXX代入具体值\n使用互推替换即可": "Specific approach: First prove $zz ⊢ \n($zy<>($zx&~$zz)) <> ~$zy\n(Hint: Completeness metarule can\n complete this proof with one click)\nThen substitute specific values for $XXX\nuse IFF metatheorem", "解锁唯一存在量词\n“∃!”(E!)": "Unlock unique existence quantifier\n“∃!”(E!)", "解锁空集常量符号\n“{}”": "Unlock empty set constant symbol\n“{}”", "解锁ZFC集合论\n配对公理(aPair)": "Unlock ZFC set theory\naxiom of pairing (aPair)", "解锁配对集合构造符号\n“{#0,#1}”": "Unlock pairing set construction symbol\n“{#0,#1}”", "解锁一元集合构造符号\n“{#0}”": "Unlock unary set construction symbol\n“{#0}”", "解锁ZFC简化大礼包\n即用更方便的\n人类习惯的符号\n重新书写ZFC所有公理": "Unlock ZFC simplify toolkit\nwhich rewrites all ZFC axioms\nusing more convenient symbols\n that human get used to", "解锁ZFC集合论\n选择公理(aChoice)": "Unlock ZFC set theory\naxiom of choice (aChoice)", "解锁ZFC集合论\n正则公理(aReg)": "Unlock ZFC set theory\naxiom of regularity (aReg)", "提示：omega、Equiv\n的定义分别在\n序数ω^ω+ω^2与\n序数ω^ω^ω附近": "Hint: Definitions of omega、Equiv are \nrespectively near ordinal \nω^ω+ω^2 and ordinal ω^ω^ω", "提示：利用反证法\n假设存在双射r，则可\n通过“对角线法则”\n构造矛盾": "Hint: Use proof by contradiction\nAssume bijection r exists, then\nconstruct contradiction via \"diagonal method\"", "拆除门#א": "destruct gate #א", "提示：门#א在序数的尽头之后": "Hint: Gate #א is beyond end of ordinals", "提示：解锁WellOrder(良序)的定义\n需要到达序数ω^(ω2)\n（前往该序数需在\n解锁并集公理的不远处\n用替代公理证明\n{ω,ω+1,ω+2,...}\n的存在性）": "Hint: Unlock WellOrder definition\nNeed to reach ordinal ω^(ω2)\n(To get there, near unlocked union axiom\nuse replacement axiom to prove\n{ω,ω+1,ω+2,...}\nexistence)", "将序数进位基底\n降至5\n(提示：到达在#ω门后的\n序数ω^ω后才能\n解锁无穷公理)": "Reduce ordinal base to 5\n(Hint: After reaching ordinal ω^ω behind gate #ω\nyou can unlock axiom of infinity)", "到达序数\nω^(ω2)": "Reach ordinal\nω^(ω2)", "将序数进位基底\n降至4": "Reduce ordinal base to 4", "到达序数\nω⁴4+ω³4+ω²4": "Reach ordinal\nω⁴4+ω³4+ω²4", "解锁ZFC集合论\n替换公理(aRepl)": "Unlock ZFC set theory\naxiom of replacement (aRepl)", "该门上有三把锁：\n#I1 #I2 #I3\n(提示：前两把锁在\n解锁一阶逻辑之后)": "This gate has three locks:\n#I1 #I2 #I3\n(Hint: First two locks are after\nunlocking first-order logic)", "解锁互推替换元定理": "Unlock IFF (mutual replacement) metatheorem", "证加法交换律\n需要用数学归纳法apn5\n若不会证\n请向前走看教程": "Proving additive commutativity\nneed axiom of induction apn5\nIf you get stucked\nGo forward for tutorial", "首先证明对0成立\nVy:(y@N>0+y=y+0)\n提示：证明该命题\n也需要数学归纳法": "First prove holds for 0\nVy:(y@N>0+y=y+0)\nHint: Prove this proposition\nAlso need induction (apn5)", "解锁谓词“是素数”\n(Prime)": "Unlock predicate \"is prime\"\n(Prime)", "提示：建议有条件优先解锁\n距此处两格的一阶逻辑，之后\n才可能解锁皮亚诺公理\n或ZFC集合论、类型层": "Hint: First recommend to unlock\n 1st-order logic (two grids away from here)\nThen ahead you can unlock \n Peano axioms, ZFC set theory and type layers", "值a的类型是A\n记作a:A": "Type of value a is A\ndenotes as a:A", "#t闸门开启方法：\n当类型层定理列表中有\n门上写的类型的值时\n才能通过闸门": "How to unlock gate #t:\nYou can pass through it when there's \na value in type layer's proposition list\nwhose type is written on the gate", "类型的类型是U0\n可简写成U\n叫“宇宙”或“全类”\nU0的类型是更大的全类U1": "Type of a type is U0\nAbbreviated as U\nCalled universe type.\nType of U0 is larger universa type U1", "开启之门即为真理\n谬误之门无法通过\n提示：解锁“+”后继续前进\n可大量挣钱与解锁ind_eq": "Opened gate is truth\nFalse gate can never be passed\nHint: Go ahead after Unlocking \"+\"\nCyou can earn a lot and unlock ind_eq", "介绍函数符号“λ”（L）\n与函数类型符号“Π”（P）\n": "Introduce function symbol “λ” (L)\nand function type symbol “Π” (P)\n", "函数表达式为λx:A.b\n其自变量x类型为A\n输出(因变量)值为b": "Function expression is λx:A.b\n where input variable x has type A\nand output value is b", "若假设x:A能推出b:B\n则λx:A.b的类型为\nΠx:A,B": "If assuming x:A we can derive b:B\nThen type of λx:A.b is\nΠx:A,B", "注意函数输出类型B\n可能依赖于x的值\n以后将看到例子": "Note that function output type B\nMay depend on value of x\nExamples will be seen later", "函数可以嵌套，如\nλx:A.λy:B.x其实是\nλx:A.(λy:B.x)\n其类型是\nΠx:A,Πy:B,A": "Functions can be nested, e.g.\nλx:A.λy:B.x is actually\nλx:A.(λy:B.x)\nIts type is\nΠx:A,Πy:B,A", "与量词类似\nλ后的变量x出现在“.”后的表达式中\n都是约束变量": "Similar to quantifiers\nVariables x after λ occuring in expression after “.”\nAre all bound variables", "不同于传统编程中的函数\n函数输出值的类型\n可以依赖于输入的自变量": "Different from functions\n in traditional computer programming\nType of function output value\nCan depend on input argument", "解锁简写非依赖函数\n类型符号“→”（->）": "Unlock abbreviation \nfor non-dependent function\ntype symbol “→” (->) ", "若类型Πx:A,B中\nx不在表达式B中自由出现\n则该类型可省去x\n并记作：A→B": "If in type Πx:A,B\nx is not free in expression B\nThen x can be omitted from type\nAnd denoted: A→B", "默认符号“→”是右结合的\n即A→B→C为\nA→(B→C)": "Symbol “→” is right-associative by default\ni.e., A→B→C is A→(B→C)", "α-转换规则：\n若z不在y中自由出现\n则λx:A.y等价于λz:A.y'\n其中y'是将y中自由的x\n替换为z的结果": "α-conversion rule:\nIf z is not free in y\nThen λx:A.y is equivalent to λz:A.y'\nWhere y' is result of replacing free x in y with z",
         "α-转换前后的两表达式\n是“定义相等”的\n由系统自动判定；\n函数类型\n简写前(Π)后(→)\n也“定义相等”": "Expressions before and after α-conversion\nAre \"definitionally equal\" which can\n be automatically checked by system;\nFunction types before (Π) and after (→) abbreviation\n are also \"definitionally equal\"", "若a:A，f:A->B\n则函数f可以作用于a\n记作f a\n且f a类型为B": "If a:A, f:A->B\nThen function f can apply to a\nDenoted as (f a)\n(f a) has type of B", "β-归约规则：\n若a:A，则有\n(λx:A.y) a等价于\n将y中自由的x替换成a": "β-reduction rule:\nIf a:A, then\n((λx:A.y) a) is equivalent to\nReplacing free x in y with a", "注意λx:A.y a的含义是\nλx:A.(y a)而不是\n(λx:A.y) a": "Note: 'λx:A.y a' means\n'λx:A.(y a)', not\n'(λx:A.y) a'", "计算(λx:A.λy:B.z) y时\n将z中自由的x替换为y\n将被λy:B约束\n系统将自动使用α-等价\n更改自变量名称来规避": "When computing (λx:A.λy:B.z) y\nReplace free x in z with y\nWill be bound by λy:B\nSystem will automatically use \nα-conversion to rename variable", "“存在某个值其类型是A”\n可翻译成“A是定理”\n那个值就是该命题\n成立的证据": "\"There exists a value of type A\"\nCan be translated as \"A is a theorem\"\nThat value is evidence or witness\n for this proposition to hold", "旁边的#t门打不开？\n付费后给提示": "Can't open adjacent gate #t?\nAfter payment, I'll give some hints", "解锁简写否定符号“not”\n即，将“A->False”\n简写为“not A”": "Unlock negation symbol “not”\nI.e., abbreviate “A->False”\nto “not A”", "解锁证明策略\nintro/expand/apply/exact": "Unlock proof strategies\nintro/expand/apply/exact", "由于False为空类型\n因此若存在函数A->False\n则若A类型不为空\n就能推出False也不为空\n因此A类型只能为空\n即A是假命题": "Since False is empty type\nThus if function A->False exists\nThen if A type is non-empty\nCan derive False is also non-empty\nThus A type can only be empty\nI.e., A is false proposition", "类型论不同于经典逻辑\nnot(not A)仅表明\n无法提供A为假的证据\n并不能证明A为真\n因此有扇相邻的门\n是永远无法打开的": "Type theory is different from classical logic\n“not(not A)” only indicates\nwe cannot provide evidence of A being false\nThis cannot prove A is true\nThus there is an adjacent gate\nThat can never be opened", "除了点击推荐的策略\n还可直接输入策略点加号\n比如目标是A\n你恰好知道值a:A\n可手动输入“apply a”\n完成目标": "Besides clicking recommended strategies\nYou can also enter strategy then \nclick \"+\" button. E.g., the goal is A\nand you know some value a:A\nThen you can manually enter \"apply a\"\nTo complete the goal", "如果觉得写这些函数太晕\n建议把待证命题写在定理列表中\n然后点证明策略的加号\n使用解锁的证明助手": "If you feel writing these \nevidence functions is too diffcult\nyou can write the target type in proposition list\nThen press proof strategy's \"+\" button\nAnd use unlocked strategies of proof assistant", "解锁相等类型": "Unlock identity type", "若a与b类型都是A\n则eq a b是个类型\n可翻译为命题“a等于b”\n显然若a与b定义相等\n则命题“a等于b”一定成立\n故引入“refl a”表示该事实": "If both a and b have type A\nThen 'eq a b' is a type\nThis can be translated as proposition \"a equals b\"\nObviously if a and b are definitionally equal\nThen proposition \"a equals b\" must hold\nThus introduce evidence \"refl a\" to this fact ", "注意现在有“定义相等”\n与“命题相等”两种概念\n由于是否定义相等\n直接由系统判定\n故不引入相等类型\n就无法表达含假设命题\n“若两值相等，则...”": "Note there are two concepts: \n\"definitional equal\" and \"propositional equal\"\nSince definitional equal\nis directly determined by system\nThus without identity type\n We cannot express hypothetical proposition:\n\"If two values are equal, then...\"",
         "道理是这个道理\n但否定挪进去后\n真相就又变了\n(这边是附加题)": "The rule is clear, but\nonce the negation is moved in\nthe truth changes again.\n(This part is an extra question)",
@@ -187,7 +175,6 @@ class LangMgr {
         "解锁圆周类型\nS1\n(高阶同伦归纳类型)": "Unlock circle type\nS1\n(high-order homotopy inductive type)", "解锁“等价”关系\neqv: U->U->U\n与简写：x ~= y\n(~=显示为≃)": "Unlock \"equivalence\" relation\neqv: U->U->U\nand abbreviation for\neqv x y as\n x ~= y\n(display symbol ~= as ≃)", "如果两个类型a与b之间\n存在可逆的\n一到一的双射f:a->b\n则它们等价，记作\neqv A B": "If between two types a and b\nexists an invertible\nbijection f:a->b\nthen they are equivalent, denoted\neqv A B", "“f是双射”即为\n存在函数g与h\n使得f(g x) = x\n且h(f x) = x": "\"f is a bijection\" means\nexist functions g and h\nsuch that f(g x) = x\nand h(f x) = x", "解锁同伦类型论\n泛等公理\nua\n(等价即相等)": "Unlock homotopy type theory\naxiom of univalence (ua)\n(equivalence is equality)", "loop不等于rfl的证明思路：\n通过ind_S1构造映射f:S1->U\n其中让f(base)=Bool，\nf(loop)=ua(e)\n若loop与rfl相等，则\nua(e)与rfl相等\n后者能推出e(x)=x矛盾\n(e在双重否定消去思路中定义)": "Proof idea for loop ≠ rfl:\nConstruct map f:S1->U via ind_S1\nwhere f(base)=Bool,\nf(loop)=ua(e)\nIf loop = rfl, then\nua(e) = rfl\nThe latter implies e(x)=x contradiction\n(e defined in double negation elimination idea)", "双重否定消去错误\n的证明思路：\n设映射e:Bool->Bool\n且e(0b)=1b，e(1b)=0b\n可证e是Bool自身到自身的双射\n即能构造eqv Bool Bool的证据": "Proof idea for double negation elimination is wrong:\nLet map e:Bool->Bool\ne(0b)=1b, e(1b)=0b\nWe can prove e is a bijection of Bool to itself\ni.e., construct evidence of eqv Bool Bool", "则ua(e):eq Bool Bool\n通过ua(e)使用ind_eq\n可证明若存在f:Pa:U,~~a->a\n则能推出e(f Bool x)=f Bool x\n从而可推出矛盾": "Then ua(e):eq Bool Bool\nUsing ind_eq via ua(e)\n we can prove that if there exists f:Pa:U,~~a->a\nthen e(f Bool x)=f Bool x can be derived\nthus leading to a contradiction", "泛等公理不仅说ua是命题\n“(eqv a b)->(eq a b)”的证据\n它还说ua映射与id2eqv\n映射互为逆映射": "The axiom of univalence not only indicates\n ua is evidence for proposition\n“(eqv a b)->(eq a b)”\nIt also says the ua map and id2eqv\nmap are inverse to each other", "映射id2eqv为命题\n“(eq a b)->(eqv a b)”的证据\n该证据可通过ind_eq得到\n不需要添加新公理": "Map id2eqv is evidence for proposition\n“(eq a b)->(eqv a b)”\nThis evidence can be obtained via ind_eq\nwithout adding new axioms", "解锁ind_S1": "Unlock ind_S1", "解锁乘法函数\nmul : nat->nat->nat": "Unlock multiplication function\nmul : nat->nat->nat", "这种函数嵌套类型\n其实就是多元函数类型": "This nested function type\nis actually a multi-argument function type", "输入的自变量为\na:U、b:U、c:U、\nx:a->b->c、y:a->b、\nz:a这六个": "Input arguments are\na:U, b:U, c:U,\nx:a->b->c, y:a->b,\nz:a (total 6 inputs)", "输出的变量类型为c\n我们的目标就是要构造\n有这样输入输出\n类型的多元函数": "Output variable type is c\nOur goal is to construct\na multi-argument function\nwith such input and output types", "于是可以先写\nLa:U.Lb:U.Lc:U.\nLx:a->b->c.\nLy:a->b.Lz:a.???\n其中???类型是c，值还不确定": "Thus we can first write\nLa:U.Lb:U.Lc:U.\nLx:a->b->c.\nLy:a->b.Lz:a.???\nWhere ??? has type c, but with unknown value ???", "只要在给定的输入变量下\n能凑出一个类型为c的值\n将其填入???处即可": "Under given input variables,\na value of type c need to be constructed\nthen fill it in the ??? place,\nthat's all", "类型c只出现过两次\n第一次c:U，告诉我们它是个类型\n第二次出现在x:a->b->c": "Type c occurs only twice\nFirst c:U, telling us it's a type\nSecond occurs in x:a->b->c", "即输入类型为a、b的两个值，\nx函数就能得到\n类型为c的值": "That is, given two values of types a, b,\nfunction x can output\na value of type c", "类型为a的值是有的，\n它是z\n因此要找类型为b的值": "A value of type a is \nalready available: it is z\nThus now we need to find a value of type b", "注意到y:a->b\n意味着输入a类型的变量\n就能得到b类型的变量：\n(y z) : b": "Notice that y:a->b\nmeans inputting a variable of type a\ncan obtain a variable of type b:\n(y z) : b", "现在可以让函数x作用了：\n因为z:a、(y z):b\n所以x z (y z):c\n这就是???处要填入的表达式": "Now we can apply function x:\nBecause z:a, (y z):b\nThus x z (y z):c\nThis is the expression to fill in the ??? place", "能看到这里\n的玩家也太辛苦了\n给点奖励合不合适？": "You can read up to here\nYou work really hard!\nIs it appropriate to give a reward?", "合适得不得了": "Yes!",
         "到达序数ω²": "Reach ordinal ω²", "解锁ZFC集合论\n无穷公理(aInf)": "Unlock ZFC set theory\naxiom of infinity (aInf)", "解锁自然数与\n后继函数\n的集合论定义": "Unlock the ZFC set definitions of \nnatural numbers and successor function", "解锁第一个无限集合\n“ω”(omega)\n(即自然数集)": "Unlock the first infinite set\n“ω” (omega)\n(i.e. set of natural numbers)", "解锁二元关系谓词(Rel)\n定义": "Unlock definition of binary relation predicate (Rel)", "提示：证明不可数集合\n的存在请前往序数\nω^ω^ω\n\n证明良序定理\n请前往序数\nω^(ω+2)+ω^(ω+1)+ω^ω": "Hint: To prove the existence of uncountable sets\nGo to ordinal\nω^ω^ω\n\nTo prove the well-ordering theorem\nGo to ordinal\nω^(ω+2)+ω^(ω+1)+ω^ω", "解锁全序(Order)与\n良序(WellOrder)\n定义": "Unlock definitions of Order and WellOrder", "解锁双射(Equiv)谓词的定义": "Unlock definition of bijection (Equiv) predicate", "解锁类型层中的\n序数类型Ord": "Unlock ordinal type (Ord) in type layer", "提示：正常使用序数类型\n需先解锁类型层\n与自然数类型": "Hint: To use ordinal types, you need to first\nunlock type layer and natural number type", "将序数进位基底\n降至3": "Reduce ordinal base to 3", "将序数进位基底\n降至2": "Reduce ordinal base to 2", "解锁技能\n将能前往的最大序数\n的后继运算提升至指数": "Unlock skill\nUpgrade the successor operation of 、nthe maximum reachable ordinal to exponential", "门#א": "Gate #א", "欢迎来到序数的世界\n序数是自然数的推广": "Welcome to the world of ordinals\nOrdinals are generalizations of natural numbers", "序数不仅包含自然数\n还包含很多种“无穷大”": "Ordinals not only include natural numbers\nbut also many kinds of \"infinities\"", "要想突破有限到达无穷\n需要借助极限的力量": "To beyond finiteness to reach infinity\nWe need the power of limit", "进度层中的数据统计\n记录了你能前往的最大序数\n以及序数的“进位”机制": "Game statistics in progress layers\nrecord the maximum ordinal you can reach\nand the \"carry\" mechanism of ordinal base", "到达一个序数有两种方式\n一是取“后继”\n二是取“极限”": "There are two ways to reach an ordinal\nOne is to take the \"successor\"\nThe other is to take the \"limit\"", "后继就是下一个数\n即加上1": "Successor is the next number\nthat is, plus 1", "取“极限”进位则是把\n大于某个数的数字\n视为无穷“ω”\n(提示：你可以第一次进位了)": "Taking a \"limit\" carry is to regard\nnumbers greater than a certain number\nas infinity \"ω\"\n(Hint: You can carry for the first time)", "进位与序数更精确的描述如下\n每个序数都等同于先于它的\n所有序数构成的集合": "A more precise description of limit ordinals is:\nEach ordinal is equal to the set of all ordinals\nsmaller than it", "将序数0定义为空集{}\n则1 = {0}\n2 = {0,1}\n3 = {0,1,2}\n.....": "Define ordinal 0 as empty set {}\nthen 1 = {0}\n2 = {0,1}\n3 = {0,1,2}\n.....", "这样从序数n得到\n的序数n U {n}\n就叫后继序数": "Thus the ordinal obtained from ordinal n as\nn U {n}\nis called a successor ordinal", "不是后继序数的序数\n叫极限序数\n如 ω = {0,1,2,3,4...}\n即自然数的集合\n是第一个除0外的极限序数": "Ordinals that are not successor ordinals\nare called limit ordinals\nSuch as ω = {0,1,2,3,4...}\nthat is, the set of natural numbers\nis the first limit ordinal except 0", "虽然极限序数无法\n在有限步之内达到\n进位机制可让你在\n有限步之内完成“飞升”": "Limit ordinals cannot be reached\nwithin finite steps\nBut the carry mechanism allows you to make\n an infinit giant jump within finite steps", "提示：ω17+7处\n有一些重要的线索": "Hint: At ω17+7\nthere are some important clues", "到达序数ω³": "Reach ordinal ω³", "刚刚你路过了\n宇宙的终极答案的后继": "Just now you passed by\nthe successor of the ultimate answer of the universe", "你或许发现了\n这些数字\n都是质数": "You may have noticed\nThese numbers\nare all prime numbers", "质数有无穷个\n一直走下去也没什么意思": "There are infinitely many prime numbers\nIt's not interesting to keep going", "真的还要继续前进吗？": "Do you really want to continue advancing?", "好了我的朋友\n请回吧": "Well my friend\nPlease go back", "这个游戏最主要的\n谜题是形式系统\n难道不是吗？": "The main puzzle of this game is the formal system\nIsn't it?", "还有好多谜题等着\n你来解开呢\n别贪玩了": "There are many puzzles waiting\nfor you to solve\nDon't be too nauty", "你知道吗？\n为了你继续向前走\n我在这里要多码\n好几百字呢": "Did you know?\nFor you to keep moving forward\nI have to write \nhundreds of words here", "而且，再往下走\n你的浏览器继续加载\n地图，内存会溢出的": "Moreover, going further down\nYour browser continues to load\n more map contents, memory will overflow", "别走了，速回！\n请听我的话\n我不会害你的": "Don't go further, come back quickly!\nPlease listen to me\nI won't harm you", "快回去！\n你这个顽固的家伙！": "Go back!\nYou stubborn guy!", "你继续向前走吧\n我不管你了！": "Go forward!\nI don't care about you anymore!", "别找我！": "Don't look for me!", "别烦我！": "Leave me alone!", "你真的疯了": "You are really crazy", "为纪念你来到这里\n现将终极答案\n印发给你们": "To commemorate your arrival here\nNow print the ultimate answer\nfor you",
         "向前追寻答案吧！\n(建议保存一下游戏进度\n再去追寻哦)": "Go forward in pursuit of the answer!\n(Hint: Save your game progress\n before you set off)",
-
         "拆除门#L": "Destruct gate #L", "\n未解锁的闸门无法通过\n请寻找线索解开闸门\n#K": "\nLocked gate cannot be passed\nFind clues to unlock it\n#K", "门#K在离\n#p闸门开启方法说明\n直线距离2格远的地方\n": "Gate #K is\n2 grids away in straight line\nfrom gate #p unlock method description\n", "\n未解锁的闸门无法通过\n请寻找线索解开闸门\n#L": "\nLocked gate cannot be passed\nFind clues to unlock it\n#L", "\n未解锁的闸门无法通过\n请寻找线索解开闸门\n#<>(↔)": "\nLocked gate cannot be passed\nFind clues to unlock it\n#<>(↔)", "逆演绎元定理其实就是\n相应公理与mp规则的简单组合\n但组合后的条件自动匹配\n如推理规则“<a1”为\n$1⊢$2>$1": "Inverse deduction metatheorem is \nsimple combination of corresponding axioms and mp rule\nbut conditions automatically match\nE.g., deduction rule “<a1” is $1⊢$2>$1", "提示：对某个\n命题逻辑的公理使用\n元推理规则mq\n来打开这扇门": "Hint: Use metadeduction rule mq on\nsome propositional logic axiom\nto open this gate", "若$0中没有一阶逻辑量词\n则自由出现指$0中含有$1\n": "If $0 has no first-order logic quantifiers\nfree occurrence means $0 contains $1\n", "若#nf函数验证成功\n则系统自动删去#nf函数\n若验证失败系统将报错": "If #nf function verification succeeds\nthe system automatically removes it\nIf verification fails, the system gets an error", "Vx:$1中x被量词约束\n不会自由出现\n因此可使用公理a6": "In Vx:$1, x is bound by quantifier\nwill not occur freely\nThus can use axiom a6", "Vx:$1中y没被量词约束\n可能在$1中自由出现\n因此无法使用公理a6": "In Vx:$1, y is not bound by quantifier\nmay occur freely in $1\nThus cannot use axiom a6", "解锁等词公理a8": "Unlock equational axiom a8", "解锁门#I1": "Unlock gate #I1", "解锁等词公理a7": "Unlock equational axiom a7", "解锁概括元定理": "Unlock generalization metatheorem", "看似直接使用两次\n“ (z@x & ~z=z))": "First simplify axiom of separation\nvia mutual replacement into\nnormal human form:\nVx:Ey:Vz:\n(z@y <> (z@x & ~z=z))", "Unlock ZFC simplified toolkit\nwhich rewrites all ZFC axioms\nusing more convenient\nhuman习惯的符号": "解锁ZFC简化大礼包\n即用更方便的\n人类习惯的符号\n重新书写ZFC所有公理", "解锁ZFC集合论\n并集公理(aUnion)": "Unlock ZFC set theory\naxiom of union (aUnion)", "解锁并集符号\n“U”": "Unlock union symbol\n“U”", "解锁ZFC集合论\n幂集公理(aPow)": "Unlock ZFC set theory\naxiom of power set (aPow)", "解锁门#I2": "Unlock gate #I2", "此处向前有开#I3的钥匙": "Ahead lies the key to open gate #I3", "解锁门#I3": "Unlock gate #I3", "解锁加法与乘法算数": "Unlock addition and\n multiplication arithmetic", "看似直接使用两次\n“<a4”规则即可消去量词\n但$x或$y可能是y或x\n因此可能一个变量被替换两次": "It seems that applying the\"<a4\" rule\n twice would directly eliminate the quantifiers.\nHowever, $x or $y could be y or x,\nwhich may cause a variable being replaced twice.", "解决方法：先把x、y替换成\n与$x、$y永不相同的\n#x、#y，然后用概括定理\n加上量词V#x:V#y:\n(也可先用a6公理加量词\n再用“vv<a4”消内部量词\n并同时将x/y替换为#x/#y）": "Solution: First replace x and y with\n#x and #y, symbol “#” are guaranteed to be different from “$”.\nThen apply the generalization theorem\nwith the quantifiers ∀#x:∀#y:\n(Or, you can first introduce quantifiers using Axiom a6,\nthen eliminate the inner quantifier with rule \"vv<a4\",\nwhile replacing x/y with #x/#y).", "然后再使用两次\n“<a4”规则消去量词\n这时由于$x、$y不可能是\n#x、#y，不再出现循环替换问题": "Then apply the \"<a4\" rule twice to remove the quantifiers.\nSince $x and $y cannot be #x and #y,\nthe problem of cyclic substitution is avoided.", "受够了自由出现\n的条件#nf了吗？\n快试用“#”开头的局部变量\n在录制宏的过程中\n它将视为与一切“$”开头\n的符号都不同\n摆脱#nf的困扰": "Tired of the #nf condition for variables?\nTry using local variables prefixed with \"#\".\nDuring macro recording,\nthey are treated as distinct from all symbols starting with \"$\",\nfreeing you from #nf constraints.", "尝试把分离公理中的$0\n替换为~(z=z)\n以证明空集存在": "Try replacing $0 in the Axiom of Separation\n with ~(z=z) to prove the existence of the empty set.", "解锁谓词包含符号“⊂”(<)": "Unlock the predicate inclusion symbol \"⊂\" (<).", "解锁交集运算符\n“∩”(I)": "Unlock the intersection operator\n“∩” (I).",
         "提示:配对公理大概说的是\n任意两个集合x,y\n都存在集合{x,y}": "Hint: The Axiom of Pairing roughly states that\nFor any two sets x, y,\nthe set {x, y} exists.", "向前走，有更多关于证明\n空集存在性的提示": "Go forward for more hints on proving\nthe existence of the empty set.",
         "首先把分离公理\n通过互推替换化简为\n正常人类使用的形式：\nVx:Ey:Vz:\n(z@y <> (z@x & ~z=z))": "First, simplify the Axiom of Separation\nthrough IFF metatheorem into \na form read by normal humans:\nVx:Ey:Vz:(z@y <> (z@x & ~z=z))",
@@ -200,7 +187,6 @@ class LangMgr {
         "下面介绍函数作用\n": "Next, we introduce function application.\n",
         "例：λx:A→B.λy:A.x y\n的类型为(A→B)→(A→B)\n因为x y的类型为B": "Example: The type of (λx:A→B.λy:A.x y)\nis (A→B)→(A→B)\nbecause the type of (x y) is B.",
         "解锁将eq x y简写为x = y": "Unlock abbreviation\n for \"eq x y\" as \"x = y\"",
-
         "有时也把依赖函数\nPx:a.f(x)写成(x:a)->f(x)\n它们定义相等\n你可以切换显示方式": "Dependent functions\nPx:a.f(x) are also sometimes\n written as (x:a)->f(x)\nThey are definitionally equal\nYou can switch the display style",
         "解锁证明助手中\n用destruct策略\n解构相等类型": "Unlock using the destruct strategy\nin the proof assistant\nto destruct equality types",
         "解锁证明助手中\n用destruct策略时\n自动抓取环境中的\n依赖条件变量\n避免一些“类型不匹配”错误": "Unlock automatic capture of\ndependent variables from the context\nwhen using the destruct strategy\nin the proof assistant\nto avoid some \"type mismatch\" errors",
@@ -283,8 +269,6 @@ class LangMgr {
         "解构r得到\np*rfl = q*rfl\n然后用证据rightrfl分别得到\np*rfl=p 与 q*rfl=q\n这其实对p和q解构了\n但没关系不会卡住": "Destruct r to obtain\np*rfl = q*rfl\nThen use rightrfl to derive\np*rfl=p and q*rfl=q\nThis effectively destructs p and q\nbut that's fine and will not get us stuck",
         "我们可以解构q\n变成证明rfl*r=rfl*s\n但是q在收缩成rfl时\n会牵着r和s的端点走动\n你需要一起带着它们解构\n即在ind_eq的目标类型中引入条件": "We may destruct q\nreducing the goal to proving rfl*r=rfl*s\nHowever, when q contracts to rfl\nit drags the endpoints of r and s along\nYou must destruct them together\nby introducing conditions\ninto the target type of ind_eq",
         "这个命题在说：\n二维道路的连接有交换律\n对应拓扑学中\n高阶同伦群\n都是交换群": "This theorem states that\ncomposition of 2-dimensional paths\nis commutative\nCorrespondingly, in topology\nhigher homotopy groups\nare all abelian groups",
-
-
         "解锁二维路径传输\ntrans2": "Unlock transport along 2-paths\ntrans2",
         "解锁依赖函数\n作用于二维路径\napd2": "Unlock apd2\napplication of dependent functions\nto 2-paths",
         "解锁ind_S2": "Unlock ind_S2",
@@ -376,10 +360,6 @@ class LangMgr {
         "定义双阶乘函数\nfactorial2:nat->nat\n使得对奇数n有\nfactorial2 n = 1x3x5x..xn\n对偶数n有\nfactorial2 n = 2x4x6x..xn\n#t:=": "Define the double factorial function\nfactorial2:nat->nat\nsuch that for odd n\nfactorial2 n = 1x3x5x..xn\nand for even n\nfactorial2 n = 2x4x6x..xn\n#t:=",
         "解锁阶乘函数\nfactorial : nat->nat": "Unlock factorial function\nfactorial : nat->nat",
         "门#א_ω": "Gate #א_ω",
-
-
-
-
         "我是程序化生成的\n你玩得过我？": "I'm procedurally generated\nDo you think you can beat me?",
         "好了，我也不怕\n跟你撕破脸": "Fine, I'm not afraid\nto show my hand",
         "走到天荒地老\n谁怕谁": "Walk till the end of time\nNo one's backing down here!",
@@ -403,7 +383,6 @@ class LangMgr {
         "欢迎回到2027年！": "Wellcome back to\nthe year of 2027!",
         "中华人民共和国\n成立啦！": " ",
         "恭喜你，到达了\n第五个梅森素数": "Congratulations, you've reached\nthe fifth Mersenne prime number"
-
     };
     dataEn = {
         // game.ts
@@ -411,7 +390,6 @@ class LangMgr {
         "推理素，您只有": " deductrium, you only have ",
         "推理素，确认要继续吗？": " deductrium, confirm to continue?",
         "注意，退出后重新进入门会重复扣钱！": " Note: exiting and re-entering the gate will consume deductrium again!",
-
         // tt/assist.ts
         "无证明目标，请使用qed命令结束证明": "No goal. Please enter 'qed' to finish the proof.",
         "无法重复intro相同变量名": "Cannot intro the same variable name",
@@ -736,9 +714,7 @@ class LangMgr {
         "$$2（多个新变量名请用“,”或空格隔开）": "$$2 (Separate multiple new variable names with ',' or space)",
         "纯命题逻辑$$0": "Pure Propositional Logic $$0",
         // fs/proof.ts
-
         "无法对非命题逻辑符号进行真值指派": "Cannot perform truth assignment on non-propositional logic terms", "条件重言式测试失败：真值指派": "Conditional tautology test failed: When Truth assignment ", "为": " is ", "真": " true", "假": " false", "、": ", ", "时命题为假": ", the proposition is false",
-
         // buttons
         "几何层": "Geom Layer",
         "推理层": "Deduct Layer",
@@ -774,6 +750,12 @@ class LangMgr {
         "量词实例化已停止，原证明未改动：": "Quantifier instantiation stopped; the original proof is unchanged: ",
         // labels
         "以输入形式(ascii)显示谜题": "Show Puzzles in ASCII Form",
+        "推理层布局": "Deduct Layer Layout",
+        "启用左右双栏": "Use Two Columns",
+        "左栏": "Left",
+        "右栏": "Right",
+        "左栏列表高度上限：": "Left list height limit:",
+        "右栏列表高度上限：": "Right list height limit:",
         "[#]系统函数规则：": "[#]System function Rules:",
         "[M]元规则：": "[M]Metarules:",
         "[D]推理规则：": "[D]Deduction Rules:",
@@ -829,8 +811,8 @@ class LangMgr {
         "。游戏QQ交流群：975918698": ".",
         "简化显示系统函数": "Display Omitted System Functions",
         "斜体显示项": "Italicize Terms",
-        "待证命题：":"Waiting to prove: ",
-        "已发生系统判定单条定理超时。可设置默认等待时间：":"Proposition checking has timed out. You can set the waiting time: ",
+        "待证命题：": "Waiting to prove: ",
+        "已发生系统判定单条定理超时。可设置默认等待时间：": "Proposition checking has timed out. You can set the waiting time: ",
         // p
         '注意：创造模式与生存模式不共享进度系统。创造模式下无法体验双曲空间以及序数系统等游戏内容，前往生存模式<a href="?" target="_blank">请点击这里</a>。': "Note: Creative and Survival Mode do not share progress. Hyperbolic space and the ordinal number system cannot be accessed in Creative Mode. To switch to Survival Mode, <a href=\"?\" target=\"_blank\">Click Here</a>.",
         // h3
@@ -933,20 +915,22 @@ class LangMgr {
         "徒手画圆(Sus Bool=S1)": "Drawing a circle freehand (Sus Bool=S1)",
         "Hopf纤维丛": "Hopf fibration"
     };
-    tr(text: string, mode: string) {
-        if (this.lang === "zh") return text;
+    tr(text, mode) {
+        if (this.lang === "zh")
+            return text;
         return this.dataEn[text] || text;
     }
-    trc(text: string) {
-        if (this.lang === "zh") return text;
+    trc(text) {
+        if (this.lang === "zh")
+            return text;
         if (text[0] === "已") {
             return (this.dataEnInCanvas[text.slice(1)] || this.trc1(text.slice(1))).replace(/^([A-Za-z]+)\s/, "$1ed ").replace(/Reduceed/, "Reduced");
         }
         return this.dataEnInCanvas[text] || text;
     }
-
-    trc1(text: string) {
-        if (this.lang === "zh") return text;
+    trc1(text) {
+        if (this.lang === "zh")
+            return text;
         if (text.endsWith("\n （此门已拆除）")) {
             text = text.replace("\n （此门已拆除）", "");
             text = this.trc(text) + "\n(This Gate is Destructed)";
@@ -959,6 +943,7 @@ class LangMgr {
     }
 }
 export const langMgr = new LangMgr();
-export const TR = (text: string, mode?: string) => langMgr.tr(text, mode);
-export const TRC = (text: string, mode?: string) => langMgr.trc(text);
-export const TRC1 = (text: string) => langMgr.trc1(text);
+export const TR = (text, mode) => langMgr.tr(text, mode);
+export const TRC = (text, mode) => langMgr.trc(text);
+export const TRC1 = (text) => langMgr.trc1(text);
+//# sourceMappingURL=lang.js.map

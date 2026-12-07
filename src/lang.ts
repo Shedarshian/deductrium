@@ -778,6 +778,8 @@ class LangMgr {
         "启用左右双栏": "Use Two Columns",
         "左栏": "Left",
         "右栏": "Right",
+        "左栏列表高度上限：": "Left list height limit:",
+        "右栏列表高度上限：": "Right list height limit:",
         "[#]系统函数规则：": "[#]System function Rules:",
         "[M]元规则：": "[M]Metarules:",
         "[D]推理规则：": "[D]Deduction Rules:",

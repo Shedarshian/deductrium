@@ -34,6 +34,39 @@
     pointer-events: none;
 }
 
+#deduct-layout-settings {
+    margin: 0.75em 0;
+}
+
+.deduct-layout-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5em 1em;
+    margin-top: 0.5em;
+}
+
+.deduct-layout-row input[type="range"] {
+    vertical-align: middle;
+}
+
+#deduct-lists.split {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1em;
+}
+
+#deduct-lists.split .list-wrapper {
+    box-sizing: border-box;
+}
+
+#deduct-lists.split .list-wrapper:not(.hide-animation) {
+    max-height: var(--deduct-list-max-height);
+}
+
+#deduct-lists.split .list {
+    min-width: 0;
+}
+
 @keyframes identifier {}
 
 

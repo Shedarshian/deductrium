@@ -4,7 +4,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0" />
     <meta charset="UTF-8">
     <title>Deductrium</title>
-    <link href="_releases/29335455a55173217a5a6f839e9571432fe043cb/gui.css" rel="stylesheet" type="text/css">
+    <link href="_releases/6c4371aed98b47a3a49d286a462c1cdab5d4c2d9/gui.css" rel="stylesheet" type="text/css">
 </head>
 
 <body>
@@ -55,34 +55,48 @@
             <fieldset id="deduct-layout-settings">
                 <legend>推理层布局</legend>
                 <label><input id="deduct-layout-split" type="checkbox" />启用左右双栏</label>
-                <div id="deduct-layout-placement" class="hide">
-                    <div>
-                        <label for="sysfn-placement">[#]系统函数规则：</label>
-                        <select id="sysfn-placement" name="sysfn-subpanel">
-                            <option value="left">左栏</option>
-                            <option value="right">右栏</option>
-                        </select>
+                <div id="deduct-layout-options" class="hide">
+                    <div id="deduct-layout-placement" class="deduct-layout-row">
+                        <div>
+                            <label for="sysfn-placement">[#]系统函数规则：</label>
+                            <select id="sysfn-placement" name="sysfn-subpanel">
+                                <option value="left">左栏</option>
+                                <option value="right">右栏</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label for="meta-placement">[M]元规则：</label>
+                            <select id="meta-placement" name="metarule-subpanel">
+                                <option value="left">左栏</option>
+                                <option value="right">右栏</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label for="deduct-placement">[D]推理规则：</label>
+                            <select id="deduct-placement" name="deduct-subpanel">
+                                <option value="left">左栏</option>
+                                <option value="right">右栏</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label for="prop-placement">[P]定理：</label>
+                            <select id="prop-placement" name="prop-subpanel">
+                                <option value="left">左栏</option>
+                                <option value="right" selected>右栏</option>
+                            </select>
+                        </div>
                     </div>
-                    <div>
-                        <label for="meta-placement">[M]元规则：</label>
-                        <select id="meta-placement" name="metarule-subpanel">
-                            <option value="left">左栏</option>
-                            <option value="right">右栏</option>
-                        </select>
-                    </div>
-                    <div>
-                        <label for="deduct-placement">[D]推理规则：</label>
-                        <select id="deduct-placement" name="deduct-subpanel">
-                            <option value="left">左栏</option>
-                            <option value="right">右栏</option>
-                        </select>
-                    </div>
-                    <div>
-                        <label for="prop-placement">[P]定理：</label>
-                        <select id="prop-placement" name="prop-subpanel">
-                            <option value="left">左栏</option>
-                            <option value="right" selected>右栏</option>
-                        </select>
+                    <div class="deduct-layout-row">
+                        <div>
+                            <label for="deduct-left-height">左栏列表高度上限：</label>
+                            <input id="deduct-left-height" name="left" type="range" min="150" max="1200" step="50" value="600" />
+                            <output for="deduct-left-height">600 px</output>
+                        </div>
+                        <div>
+                            <label for="deduct-right-height">右栏列表高度上限：</label>
+                            <input id="deduct-right-height" name="right" type="range" min="150" max="1200" step="50" value="600" />
+                            <output for="deduct-right-height">600 px</output>
+                        </div>
                     </div>
                 </div>
             </fieldset>
@@ -348,7 +362,7 @@
         </div>
     </div>
 </body>
-<script type="module" src="_releases/29335455a55173217a5a6f839e9571432fe043cb/js/game.js">
+<script type="module" src="_releases/6c4371aed98b47a3a49d286a462c1cdab5d4c2d9/js/game.js">
 </script>
 
 </html>
