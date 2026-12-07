@@ -1,6 +1,7 @@
 import { TR } from "../lang.js";
 import { ASTMgr } from "./astmgr.js";
 import { ASTParser } from "./astparser.js";
+import { EvaluationBudget } from "./evaluation.js";
 import { SavesParser } from "./savesparser.js";
 import { instantiateQuantifiers } from "./instantiate.js";
 export class FSCmd {
@@ -190,7 +191,7 @@ export class FSCmd {
             }
             // cmd, only for empty cmdbuffer
             if (value && this.cmdBuffer.length === 0) {
-                const unlockedCmd = ["pop", "clear", "prune", "undo"];
+                const unlockedCmd = ["pop", "clear", "prune", "undo", "esplit"];
                 if (!document.getElementById("hyp-btn").classList.contains("hide"))
                     unlockedCmd.push("hyp");
                 if (!document.getElementById("macro-btns").classList.contains("hide"))
@@ -260,6 +261,7 @@ export class FSCmd {
                     return;
                 }
                 case "d": return await this.execDeduct();
+                case "esplit": return await this.execExistentialSplit();
                 // case "help": return this.execHelp();
                 case "clear": return this.execClear();
                 case "pop": return this.execPop();
@@ -335,6 +337,67 @@ export class FSCmd {
             this.clearCmdBuffer();
             hintText.innerText = TR(`意外的错误：`) + e;
         }
+    }
+    async execExistentialSplit() {
+        if (this.cmdBuffer.length === 1) {
+            this.gui.hintText.innerText = TR("请选择定理栏中的完整定理，或输入 p编号；按 Esc 取消");
+            return;
+        }
+        const name = String(this.cmdBuffer[1]);
+        const fs = this.gui.formalSystem;
+        const selected = /^p[0-9]+$/.test(name) ? fs.propositions[Number(name.slice(1))] : undefined;
+        if (!selected)
+            throw new Error(TR("请选择定理栏中的完整定理"));
+        let body = selected.value;
+        const binders = [];
+        while (body.type === "sym" && body.name === "E") {
+            binders.push(body.nodes[0]);
+            body = body.nodes[1];
+        }
+        const isConjunction = (value) => value.type === "sym" && value.name === "&";
+        if (!binders.length || !isConjunction(body)) {
+            this.cmdBuffer.length = 1;
+            this.failedQuery = true;
+            this.gui.hintText.innerText = TR("请选择存在量词后接合取式的定理；按 Esc 取消");
+            return;
+        }
+        await this.prepareDependencies(":.&1,.&2");
+        const original = fs.propositions;
+        const mgr = new ASTMgr();
+        const prefix = "v".repeat(binders.length) + ">";
+        this.updatePropositionsWithUndo(() => {
+            fs.propositions = original.slice();
+            const budget = new EvaluationBudget(fs.evaluationLimits);
+            const branches = [{ value: body, path: [] }];
+            try {
+                while (branches.length) {
+                    budget.check();
+                    const { value, path } = branches.pop();
+                    if (isConjunction(value)) {
+                        branches.push({ value: value.nodes[1], path: [...path, ".&2"] });
+                        branches.push({ value: value.nodes[0], path: [...path, ".&1"] });
+                        continue;
+                    }
+                    const rule = prefix + ":".repeat(path.length - 1) + path.join(",");
+                    const deduction = this.gui.getDeduction(rule, true);
+                    if (!deduction)
+                        throw new Error(TR("存在拆解所需规则不可用") + ` ${rule}`);
+                    const expected = mgr.clone(binders.reduceRight((scope, binder) => ({ type: "sym", name: "V", nodes: [binder, scope] }), { type: "sym", name: ">", nodes: [body, value] }));
+                    fs.assert.expand(expected, false);
+                    const matches = {};
+                    fs.assert.match(expected, deduction.conclusion, /^\$/, false, matches, {}, null, []);
+                    const index = fs.deduct({ deductionIdx: rule, conditionIdxs: [], replaceValues: deduction.replaceNames.map(key => matches[key]) });
+                    if (!mgr.equal(fs.propositions[index].value, expected))
+                        throw new Error(TR("存在拆解结果与目标定理不一致"));
+                }
+            }
+            catch (error) {
+                fs.propositions = original;
+                throw error;
+            }
+            return true;
+        });
+        this.gui.hintText.innerText = TR("存在拆解完成") + ` · ${TR("推理步骤")} ${fs.propositions.length - original.length}`;
     }
     async execInstantiate() {
         if (this.cmdBuffer.length === 1) {
@@ -1173,13 +1236,17 @@ export class FSCmd {
         if (idx === "-")
             return;
         const cmdBuffer = this.cmdBuffer;
-        if (cmdBuffer[0] === "inst") {
+        if (cmdBuffer[0] === "inst" || cmdBuffer[0] === "esplit") {
             const p = /^p[0-9]+$/.test(idx) ? this.gui.formalSystem.propositions[Number(idx.slice(1))] : undefined;
-            let complete = false;
-            try {
-                complete = !!p && new ASTMgr().equal(this.astparser.parse(inserted), p.value);
+            let complete = !!p;
+            if (complete && cmdBuffer[0] === "inst") {
+                try {
+                    complete = new ASTMgr().equal(this.astparser.parse(inserted), p.value);
+                }
+                catch {
+                    complete = false;
+                }
             }
-            catch { }
             if (!complete) {
                 this.gui.hintText.innerText = TR("请选择定理栏中的完整定理");
                 return;
