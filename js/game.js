@@ -1205,6 +1205,9 @@ export class Game {
         const heights = Array.from(options.querySelectorAll("#deduct-layout-heights input"));
         const ratio = options.querySelector("#deduct-width-ratio");
         const ratioOutput = options.querySelector('output[for="deduct-width-ratio"]');
+        const propCommandWidth = settings.querySelector("#prop-command-width");
+        const propCommandWidthOutput = settings.querySelector('output[for="prop-command-width"]');
+        const propList = document.getElementById("prop-list");
         const lists = document.getElementById("deduct-lists");
         const left = document.getElementById("deduct-left-column");
         const right = document.getElementById("deduct-right-column");
@@ -1213,6 +1216,8 @@ export class Game {
             split.checked = saved?.split === true;
             if (Number.isFinite(saved?.leftWidth))
                 ratio.valueAsNumber = saved.leftWidth;
+            if (Number.isFinite(saved?.propCommandWidth))
+                propCommandWidth.valueAsNumber = saved.propCommandWidth;
             for (const side of sides) {
                 const value = saved?.sides?.[side.name];
                 if (value === "left" || value === "right")
@@ -1249,6 +1254,14 @@ export class Game {
         };
         applyWidth();
         ratio.addEventListener("input", applyWidth);
+        const applyPropCommandWidth = () => {
+            const width = `${propCommandWidth.value}%`;
+            propList.style.setProperty("--prop-command-width", width);
+            propCommandWidthOutput.value = width;
+            propCommandWidth.setAttribute("aria-valuetext", width);
+        };
+        applyPropCommandWidth();
+        propCommandWidth.addEventListener("input", applyPropCommandWidth);
         for (const height of heights) {
             const column = height.name === "left" ? left : right;
             const output = settings.querySelector(`output[for="${height.id}"]`);
@@ -1263,6 +1276,7 @@ export class Game {
             localStorage.setItem(storageKey, JSON.stringify({
                 split: split.checked,
                 leftWidth: ratio.valueAsNumber,
+                propCommandWidth: propCommandWidth.valueAsNumber,
                 sides: Object.fromEntries(sides.map(side => [side.name, side.value])),
                 heights: Object.fromEntries(heights.map(height => [height.name, height.valueAsNumber]))
             }));

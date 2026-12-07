@@ -784,6 +784,7 @@ class LangMgr {
         "左栏": "Left",
         "右栏": "Right",
         "左右栏宽度比例：": "Column width ratio:",
+        "定理栏指令宽度：": "Proposition command column width:",
         "左栏列表高度上限：": "Left list height limit:",
         "右栏列表高度上限：": "Right list height limit:",
         "[#]系统函数规则：": "[#]System function Rules:",
