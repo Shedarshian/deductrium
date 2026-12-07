@@ -5,7 +5,7 @@ class LangMgr {
     textNodes: Array<HTMLElement>;
     init() {
         // this.textNodes = document.querySelectorAll("label") as any as Array<HTMLElement>;
-        this.textNodes = document.querySelectorAll("h3,button,.achievement div,label") as any as Array<HTMLElement>;
+        this.textNodes = document.querySelectorAll("h3,button,.achievement div,label,legend,#deduct-layout-settings option") as any as Array<HTMLElement>;
         for (const d of this.textNodes) {
             d.setAttribute("data-tr", d.innerText);
         }
@@ -774,6 +774,10 @@ class LangMgr {
         "量词实例化已停止，原证明未改动：": "Quantifier instantiation stopped; the original proof is unchanged: ",
         // labels
         "以输入形式(ascii)显示谜题": "Show Puzzles in ASCII Form",
+        "推理层布局": "Deduct Layer Layout",
+        "启用左右双栏": "Use Two Columns",
+        "左栏": "Left",
+        "右栏": "Right",
         "[#]系统函数规则：": "[#]System function Rules:",
         "[M]元规则：": "[M]Metarules:",
         "[D]推理规则：": "[D]Deduction Rules:",

@@ -74,6 +74,7 @@ export class Game {
     constructor() {
         const gamemode = window.location.search === "?creative" ? "creative" : "survival";
         langMgr.init();
+        this.initDeductLayout();
         if (gamemode === "creative") {
             this.creative = true;
         }
@@ -1194,6 +1195,43 @@ export class Game {
         this.ttGui.updateAfterUnlock();
         langMgr.setLang(langMgr.lang);
         this.hyperGui.needUpdate = true;
+    }
+    initDeductLayout() {
+        const storageKey = "deductrium-deduction-layout";
+        const split = document.querySelector("#deduct-layout-split");
+        const placement = document.getElementById("deduct-layout-placement");
+        const sides = Array.from(placement.querySelectorAll("select"));
+        const lists = document.getElementById("deduct-lists");
+        const left = document.getElementById("deduct-left-column");
+        const right = document.getElementById("deduct-right-column");
+        try {
+            const saved = JSON.parse(localStorage.getItem(storageKey));
+            split.checked = saved?.split === true;
+            for (const side of sides) {
+                const value = saved?.sides?.[side.name];
+                if (value === "left" || value === "right")
+                    side.value = value;
+            }
+        }
+        catch {
+            // Keep the HTML defaults if the saved preference cannot be read.
+        }
+        const applyLayout = () => {
+            lists.classList.toggle("split", split.checked);
+            placement.classList.toggle("hide", !split.checked);
+            for (const side of sides) {
+                const column = split.checked && side.value === "right" ? right : left;
+                column.append(document.getElementById(side.name));
+            }
+        };
+        applyLayout();
+        document.getElementById("deduct-layout-settings").addEventListener("change", () => {
+            applyLayout();
+            localStorage.setItem(storageKey, JSON.stringify({
+                split: split.checked,
+                sides: Object.fromEntries(sides.map(side => [side.name, side.value]))
+            }));
+        });
     }
     checkAllZFC(mute) {
         let r = this.fsGui.deductions.includes("aUnion");
