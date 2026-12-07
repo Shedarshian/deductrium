@@ -293,11 +293,8 @@
             <div class="cmd-btns">
                 <button id="hyp-btn" class="hide" data-command="hyp">假设(hyp)</button>
                 <button data-command="d">推理(d)</button>
-                <button data-command="esplit">存在拆解(esplit)</button>
                 <button data-command="pop">回退定理(pop)</button>
                 <button class="danger" data-command="clear">清空定理(clear)</button>
-                <button data-command="prune">清理无关步骤(prune)</button>
-                <button id="proof-undo-btn" data-command="undo" disabled>撤销(undo)</button>
                 <span id="macro-btns" class="hide">
                     <button data-command="m">录制宏(m)</button>
                     <button class="danger" data-command="del">删除宏(del)</button>
@@ -310,6 +307,9 @@
                     </span>
                     <button id="instantiate-btn" class="hide" data-command="inst">量词实例化(inst)</button>
                 </span>
+                <button data-command="esplit">存在拆解(esplit)</button>
+                <button data-command="prune">清理无关步骤(prune)</button>
+                <button id="proof-undo-btn" data-command="undo" disabled>撤销(undo)</button>
             </div>
             <div class="hide" id="copygateD-wrapper"><label>待证命题：</label><span id="copygateD"></span></div>
             <p>&nbsp;</p>
