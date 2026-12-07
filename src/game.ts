@@ -731,7 +731,9 @@ export class Game {
         const split = settings.querySelector<HTMLInputElement>("#deduct-layout-split");
         const options = document.getElementById("deduct-layout-options");
         const sides = Array.from(options.querySelectorAll("select"));
-        const heights = Array.from(options.querySelectorAll<HTMLInputElement>('input[type="range"]'));
+        const heights = Array.from(options.querySelectorAll<HTMLInputElement>("#deduct-layout-heights input"));
+        const ratio = options.querySelector<HTMLInputElement>("#deduct-width-ratio");
+        const ratioOutput = options.querySelector<HTMLOutputElement>('output[for="deduct-width-ratio"]');
         const lists = document.getElementById("deduct-lists");
         const left = document.getElementById("deduct-left-column");
         const right = document.getElementById("deduct-right-column");
@@ -739,6 +741,7 @@ export class Game {
         try {
             const saved = JSON.parse(localStorage.getItem(storageKey));
             split.checked = saved?.split === true;
+            if (Number.isFinite(saved?.leftWidth)) ratio.valueAsNumber = saved.leftWidth;
             for (const side of sides) {
                 const value = saved?.sides?.[side.name];
                 if (value === "left" || value === "right") side.value = value;
@@ -763,6 +766,17 @@ export class Game {
         split.addEventListener("change", applyLayout);
         for (const side of sides) side.addEventListener("change", applyLayout);
 
+        const applyWidth = () => {
+            const leftWidth = ratio.valueAsNumber;
+            const rightWidth = 100 - leftWidth;
+            lists.style.setProperty("--deduct-left-width", `${leftWidth}fr`);
+            lists.style.setProperty("--deduct-right-width", `${rightWidth}fr`);
+            ratioOutput.value = `${leftWidth}% / ${rightWidth}%`;
+            ratio.setAttribute("aria-valuetext", ratioOutput.value);
+        };
+        applyWidth();
+        ratio.addEventListener("input", applyWidth);
+
         for (const height of heights) {
             const column = height.name === "left" ? left : right;
             const output = settings.querySelector<HTMLOutputElement>(`output[for="${height.id}"]`);
@@ -777,6 +791,7 @@ export class Game {
         settings.addEventListener("change", () => {
             localStorage.setItem(storageKey, JSON.stringify({
                 split: split.checked,
+                leftWidth: ratio.valueAsNumber,
                 sides: Object.fromEntries(sides.map(side => [side.name, side.value])),
                 heights: Object.fromEntries(heights.map(height => [height.name, height.valueAsNumber]))
             }));

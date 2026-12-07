@@ -4,7 +4,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0" />
     <meta charset="UTF-8">
     <title>Deductrium</title>
-    <link href="_releases/6c4371aed98b47a3a49d286a462c1cdab5d4c2d9/gui.css" rel="stylesheet" type="text/css">
+    <link href="_releases/e1815176a803e6a28c3ea49d615d4ece3228d109/gui.css" rel="stylesheet" type="text/css">
 </head>
 
 <body>
@@ -85,8 +85,13 @@
                                 <option value="right" selected>右栏</option>
                             </select>
                         </div>
+                        <div>
+                            <label for="deduct-width-ratio">左右栏宽度比例：</label>
+                            <input id="deduct-width-ratio" type="range" min="20" max="80" value="50" />
+                            <output for="deduct-width-ratio">50% / 50%</output>
+                        </div>
                     </div>
-                    <div class="deduct-layout-row">
+                    <div id="deduct-layout-heights" class="deduct-layout-row">
                         <div>
                             <label for="deduct-left-height">左栏列表高度上限：</label>
                             <input id="deduct-left-height" name="left" type="range" min="150" max="1200" step="50" value="600" />
@@ -362,7 +367,7 @@
         </div>
     </div>
 </body>
-<script type="module" src="_releases/6c4371aed98b47a3a49d286a462c1cdab5d4c2d9/js/game.js">
+<script type="module" src="_releases/e1815176a803e6a28c3ea49d615d4ece3228d109/js/game.js">
 </script>
 
 </html>
