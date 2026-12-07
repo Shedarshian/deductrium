@@ -312,6 +312,18 @@ h1 {
 
 }
 
+#prop-list {
+    grid-template-columns: min-content minmax(0, 1fr) var(--prop-command-width, 25%) repeat(5, max-content);
+}
+
+#prop-list > .val {
+    box-sizing: border-box;
+}
+
+#prop-list > .val + .info {
+    overflow-wrap: anywhere;
+}
+
 .list .idx {
     border-right: 2px solid #999;
     /* width: 32px; */
