@@ -85,8 +85,13 @@
                                 <option value="right" selected>右栏</option>
                             </select>
                         </div>
+                        <div>
+                            <label for="deduct-width-ratio">左右栏宽度比例：</label>
+                            <input id="deduct-width-ratio" type="range" min="20" max="80" value="50" />
+                            <output for="deduct-width-ratio">50% / 50%</output>
+                        </div>
                     </div>
-                    <div class="deduct-layout-row">
+                    <div id="deduct-layout-heights" class="deduct-layout-row">
                         <div>
                             <label for="deduct-left-height">左栏列表高度上限：</label>
                             <input id="deduct-left-height" name="left" type="range" min="150" max="1200" step="50" value="600" />
