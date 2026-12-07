@@ -38,11 +38,15 @@
     margin: 0.75em 0;
 }
 
-#deduct-layout-placement:not(.hide) {
+.deduct-layout-row {
     display: flex;
     flex-wrap: wrap;
     gap: 0.5em 1em;
     margin-top: 0.5em;
+}
+
+.deduct-layout-row input[type="range"] {
+    vertical-align: middle;
 }
 
 #deduct-lists.split {
@@ -53,6 +57,10 @@
 
 #deduct-lists.split .list-wrapper {
     box-sizing: border-box;
+}
+
+#deduct-lists.split .list-wrapper:not(.hide-animation) {
+    max-height: var(--deduct-list-max-height);
 }
 
 #deduct-lists.split .list {

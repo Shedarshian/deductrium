@@ -1198,9 +1198,11 @@ export class Game {
     }
     initDeductLayout() {
         const storageKey = "deductrium-deduction-layout";
-        const split = document.querySelector("#deduct-layout-split");
-        const placement = document.getElementById("deduct-layout-placement");
-        const sides = Array.from(placement.querySelectorAll("select"));
+        const settings = document.getElementById("deduct-layout-settings");
+        const split = settings.querySelector("#deduct-layout-split");
+        const options = document.getElementById("deduct-layout-options");
+        const sides = Array.from(options.querySelectorAll("select"));
+        const heights = Array.from(options.querySelectorAll('input[type="range"]'));
         const lists = document.getElementById("deduct-lists");
         const left = document.getElementById("deduct-left-column");
         const right = document.getElementById("deduct-right-column");
@@ -1212,24 +1214,42 @@ export class Game {
                 if (value === "left" || value === "right")
                     side.value = value;
             }
+            for (const height of heights) {
+                const value = saved?.heights?.[height.name];
+                if (Number.isFinite(value))
+                    height.valueAsNumber = value;
+            }
         }
         catch {
             // Keep the HTML defaults if the saved preference cannot be read.
         }
         const applyLayout = () => {
             lists.classList.toggle("split", split.checked);
-            placement.classList.toggle("hide", !split.checked);
+            options.classList.toggle("hide", !split.checked);
             for (const side of sides) {
                 const column = split.checked && side.value === "right" ? right : left;
                 column.append(document.getElementById(side.name));
             }
         };
         applyLayout();
-        document.getElementById("deduct-layout-settings").addEventListener("change", () => {
-            applyLayout();
+        split.addEventListener("change", applyLayout);
+        for (const side of sides)
+            side.addEventListener("change", applyLayout);
+        for (const height of heights) {
+            const column = height.name === "left" ? left : right;
+            const output = settings.querySelector(`output[for="${height.id}"]`);
+            const applyHeight = () => {
+                column.style.setProperty("--deduct-list-max-height", `${height.value}px`);
+                output.value = `${height.value} px`;
+            };
+            applyHeight();
+            height.addEventListener("input", applyHeight);
+        }
+        settings.addEventListener("change", () => {
             localStorage.setItem(storageKey, JSON.stringify({
                 split: split.checked,
-                sides: Object.fromEntries(sides.map(side => [side.name, side.value]))
+                sides: Object.fromEntries(sides.map(side => [side.name, side.value])),
+                heights: Object.fromEntries(heights.map(height => [height.name, height.valueAsNumber]))
             }));
         });
     }
