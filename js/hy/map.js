@@ -785,10 +785,10 @@ export const mapData = `
 :Z299,3#Vn:(n@Z > ~n+n=(+7))[n]#p
 :%,1$[[dQ]]解锁有理数等价类[n]和有理数集合Q
 :natop,5#Q((+1,+2))=Q((-2,-4))[n]#p
-:%,2#$x@Z,$y@Z,$z@Z,~$z=+0[n]⊢Q(($x,$y))=Q(($x*$z,$y*$z))[n]#d
+:%,2#$x@Z,$y@Z,$z@Z,~$y=+0,~$z=+0[n]⊢Q(($x,$y))=Q(($x*$z,$y*$z))[n]#d
 :%,2$[[dQn]]解锁有理数常数定义[n]如dQ1/dQ-3/dQ-3.14[n]将引入有理数1/-3/-3.14
 :dZn,0#0.375 = Q((+3,+8))[n]#p
-:%*,4#x1a@Z,x2a@Z\\{+0},x1b@Z,x2b@Z\\{+0},[n]y1a@Z,y2a@Z\\{+0},y1b@Z,y2b@Z\\{+0},[n]Q((x1a,x2a))=Q((x1b,x2b)),[n]Q((y1a,y2a))=Q((y1b,y2b))[n]⊢ Q((x1a*y2a+x2a*y2a, x2a*y2a))[n]=Q((x1b*y2b+x2b*y2b, x2b*y2b))[n]#d
+:%*,4#x1a@Z,x2a@Z\\{+0},x1b@Z,x2b@Z\\{+0},[n]y1a@Z,y2a@Z\\{+0},y1b@Z,y2b@Z\\{+0},[n]Q((x1a,x2a))=Q((x1b,x2b)),[n]Q((y1a,y2a))=Q((y1b,y2b))[n]⊢ Q((x1a*y2a+x2a*y1a, x2a*y2a))[n]=Q((x1b*y2b+x2b*y1b, x2b*y2b))[n]#d
 :%,5#通过此门需消耗推理素0.1g
 :%*,2$[[dQop1]]解锁有理数的[n]第一级加减运算
 :%,0#Vy:Vz:(y@Q>z@Q>[n]Ex:x-y+x=y+y+z)[n]#p
@@ -799,7 +799,7 @@ export const mapData = `
 :%,0$[[dQ*]]解锁有理数的[n]乘法运算
 :%,0#0.142857 <= 1q/7q[n]#p
 :%*,3$获取0.142857g推理素
-:dQ<=,5#$x@N, $y@N, $x>=$y ⊢[n]Q((Z($x,0),Z($y,0))) >= 0q[n]#d
+:dQ<=,5#$x@N, $y@N, $x>=$y ⊢[n]Q((Z($x,0),Z($y,0))) >= 1q[n]#d
 :%,5#[[Q+<=]]$x@Q, $y@Q, $z@Q ⊢[n]$x+$y<=$x+$z > $y<=$z[n]#d
 :%,0#Vx:(x@Q\\{0q} > Ey:x*y=1q)[n]#p
 :%,5$[[dQ/]]解锁有理数的[n]除法运算
