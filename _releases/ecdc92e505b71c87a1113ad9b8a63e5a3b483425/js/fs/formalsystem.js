@@ -19,6 +19,14 @@ export class FormalSystem {
     generated = new Map();
     generatedWeights = new WeakMap();
     liftability = new WeakMap();
+    /** Sets of term parameters whose non-variable instantiation already passed the binder replay. */
+    binderChecked = new WeakMap();
+    /**
+     * The binder replay is a validity check of one application, not an
+     * expansion the user asked for. It runs under its own budget, sized like
+     * dependency preparation, so a single-level operation is not charged for it.
+     */
+    binderReplayLimits = { ...defaultEvaluationLimits, operations: 1_000_000, astNodes: 20_000_000, milliseconds: 30_000 };
     environmentVersion = 0;
     deductionDepth = 0;
     topLevelOneLevel = false;
@@ -460,6 +468,7 @@ export class FormalSystem {
         this.proofCache.clear();
         this.proofCacheSize = 0;
         this.liftability = new WeakMap();
+        this.binderChecked = new WeakMap();
     }
     astWeight(ast) {
         const stack = [ast];
@@ -1442,14 +1451,21 @@ export class FormalSystem {
                 const active = new Set(inlineMode ? [step.deductionIdx] : []);
                 let result;
                 while (stack.length) {
-                    if (!oneLevel)
-                        this.evaluation.check();
                     const frame = stack[stack.length - 1];
                     // A top-level one-layer operation applies independent child
                     // references. Its work is bounded per current-layer item, not
                     // by adding the cost of every item into a deep-proof budget.
                     // Nested and deep expansion retain their shared budget.
-                    const next = oneLevel ? this.oneLevelItem(() => frame.iterator.next(result)) : frame.iterator.next(result);
+                    // Frames of a binder replay run under the replay's own budget.
+                    let next;
+                    if (frame.budget) {
+                        next = this.withReplayBudget(frame.budget, () => (frame.budget.check(), frame.iterator.next(result)));
+                    }
+                    else {
+                        if (!oneLevel)
+                            this.evaluation.check();
+                        next = oneLevel ? this.oneLevelItem(() => frame.iterator.next(result)) : frame.iterator.next(result);
+                    }
                     if (next.done) {
                         result = next.value;
                         if (frame.expanding)
@@ -1462,7 +1478,10 @@ export class FormalSystem {
                             throw new Error("循环证明依赖 / Cyclic proof dependency: " + child.step.deductionIdx);
                         if (child.mode)
                             active.add(child.step.deductionIdx);
-                        stack.push({ rule: child.step.deductionIdx, expanding: !!child.mode, iterator: this.deductChecked(child.step, child.mode) });
+                        let budget = frame.budget;
+                        if (child.binderCheck)
+                            budget = frame.replayBudget ??= frame.budget ?? new EvaluationBudget(this.binderReplayLimits);
+                        stack.push({ rule: child.step.deductionIdx, expanding: !!child.mode, iterator: this.deductChecked(child.step, child.mode, undefined, undefined, child.binderCheck), budget });
                         result = undefined;
                     }
                 }
@@ -1489,6 +1508,19 @@ export class FormalSystem {
     currentLayerItem(action) {
         return this.topLevelOneLevel ? this.oneLevelItem(action) : action();
     }
+    /** Runs replay work under its budget; the time is not charged to the operation's own deadline. */
+    withReplayBudget(budget, action) {
+        const previous = this.evaluation;
+        const started = performance.now();
+        this.evaluation = budget;
+        try {
+            return withBudget(budget, action);
+        }
+        finally {
+            this.evaluation = previous;
+            previous?.defer(performance.now() - started);
+        }
+    }
     oneLevelItem(action) {
         const previous = this.evaluation;
         const current = new EvaluationBudget(this.evaluationLimits);
@@ -1500,7 +1532,7 @@ export class FormalSystem {
             this.evaluation = previous;
         }
     }
-    *deductChecked(step, inlineMode, partialTest, onMode) {
+    *deductChecked(step, inlineMode, partialTest, onMode, inBinderReplay) {
         const { conditionIdxs, deductionIdx, replaceValues } = step;
         const deduction = this.generateDeduction(deductionIdx);
         const errorMsg = TR(`规则 `) + deductionIdx + TR(` 推理失败:`);
@@ -1597,10 +1629,18 @@ export class FormalSystem {
             const variable = assert.getVarName(value);
             return !variable || assert.isConst(variable);
         }).map(([name]) => name);
-        let checkBinders = !netInlineMode && hasSteps && nonVariableTerms.length > 0;
+        // The check covers the rule's current layer only. Steps replayed by it
+        // are not checked again here: each layer is checked when it is itself
+        // applied or expanded, as with every other proof body (lazy evaluation).
+        let checkBinders = !netInlineMode && !inBinderReplay && hasSteps && nonVariableTerms.length > 0;
         // Kernel-generated recipes (c/v/u/...) replay steps of rules that were
         // already admitted; their instantiations are checked when a user applies them.
         if (this.generationDepth > 0)
+            checkBinders = false;
+        // Whether a parameter reaches a binding position does not depend on
+        // which non-variable term is supplied, so a passed check is reused.
+        const binderKey = nonVariableTerms.slice().sort().join(",");
+        if (checkBinders && this.binderChecked.get(deduction)?.has(binderKey))
             checkBinders = false;
         if (!hasSteps || (!netInlineMode && !checkBinders)) {
             return this.propositions.push({ value: replacedConclusion, from: step }) - 1;
@@ -1635,7 +1675,7 @@ export class FormalSystem {
                     astmgr.replaceByMatchTable(replaced, matchTable);
                     return replaced;
                 });
-                const lastPos = yield { step: { deductionIdx: substep.deductionIdx, replaceValues, conditionIdxs: replacedConditionIdxs }, mode: netInlineMode === "deep" ? inlineMode : null };
+                const lastPos = yield { step: { deductionIdx: substep.deductionIdx, replaceValues, conditionIdxs: replacedConditionIdxs }, mode: netInlineMode === "deep" ? inlineMode : null, binderCheck: checkBinders };
                 stepOutputs.push(lastPos);
             }
             const propLength = this.propositions.length;
@@ -1644,6 +1684,10 @@ export class FormalSystem {
             }
             if (!checkBinders)
                 return propLength - 1;
+            let checked = this.binderChecked.get(deduction);
+            if (!checked)
+                this.binderChecked.set(deduction, checked = new Set());
+            checked.add(binderKey);
         }
         finally {
             if (checkBinders) {
