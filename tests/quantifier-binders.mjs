@@ -53,3 +53,40 @@ test('a term parameter with no binder in the proof still accepts constants', () 
     fs.deduct({ deductionIdx: 'plain', conditionIdxs: [], replaceValues: [parser.parse('{}')] });
     assert.equal(str(fs.propositions.at(-1).value), '{}={}');
 });
+
+function chain(fs, depth) {
+    // A chain of macros passing the same term parameter down many levels.
+    fs.addDeduction('chain0', parser.parse('⊢$x=$x'), 'user', [
+        { deductionIdx: 'a7', conditionIdxs: [], replaceValues: [parser.parse('$x')] },
+    ]);
+    for (let i = 1; i <= depth; i++) {
+        fs.addDeduction('chain' + i, parser.parse('⊢$x=$x'), 'user', [
+            { deductionIdx: 'chain' + (i - 1), conditionIdxs: [], replaceValues: [parser.parse('$x')] },
+        ]);
+    }
+}
+
+test('the binder replay of one application has its own budget and is cached', () => {
+    const fs = system();
+    chain(fs, 60);
+    fs.evaluationLimits = { ...fs.evaluationLimits, operations: 100 };
+    // The replay needs more than 100 operations, but the application itself is one step.
+    fs.deduct({ deductionIdx: 'chain60', conditionIdxs: [], replaceValues: [parser.parse('{}')] });
+    assert.equal(str(fs.propositions.at(-1).value), '{}={}');
+    // A passed check is reused for any other non-variable term.
+    let replays = 0;
+    const add = fs.checkingBinders.add.bind(fs.checkingBinders);
+    fs.checkingBinders.add = d => { replays++; return add(d); };
+    fs.deduct({ deductionIdx: 'chain60', conditionIdxs: [], replaceValues: [parser.parse('S({})')] });
+    assert.equal(replays, 0);
+});
+
+test('the replay budget still bounds the check itself', () => {
+    const fs = system();
+    chain(fs, 60);
+    fs.binderReplayLimits = { ...fs.binderReplayLimits, operations: 20 };
+    assert.throws(() => fs.deduct({ deductionIdx: 'chain60', conditionIdxs: [], replaceValues: [parser.parse('{}')] }), /budget/);
+    assert.equal(fs.propositions.length, 0);
+    fs.deduct({ deductionIdx: 'chain60', conditionIdxs: [], replaceValues: [parser.parse('y')] });
+    assert.equal(str(fs.propositions.at(-1).value), 'y=y');
+});

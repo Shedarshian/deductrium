@@ -32,6 +32,8 @@ export class EvaluationBudget {
         }
     }
     leave() { this.depth--; }
+    /** Exclude time spent under another budget (such as a binder replay) from this deadline. */
+    defer(milliseconds: number) { this.deadline += milliseconds; }
 }
 
 // Evaluation is synchronous. Restore the previous budget when another system is
