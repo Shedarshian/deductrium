@@ -571,6 +571,7 @@ export class FormalSystem {
     fns = new Set();
     verbs = new Set();
     propositions = [];
+    checkingBinders = new Set();
     assert = assert;
     constructor() {
         this.assert.fns = this.fns;
@@ -1246,7 +1247,7 @@ export class FormalSystem {
             b > 1n ?
                 { conditionIdxs: [], replaceValues: vars, deductionIdx: vpre + "." + a + op + (b - 1n) } :
                 { conditionIdxs: [], replaceValues: vars, deductionIdx: vpre + ":" + isNat(a) + ",<d" + op + "1" },
-            { conditionIdxs: [], replaceValues: vars, deductionIdx: vpre + ":" + isNat(a) + ",:" + isNat(b - 1n) + ",<<d" + op + "2" },
+            { conditionIdxs: [], replaceValues: vars, deductionIdx: vpre + ":" + isNat(a) + (op === "*" ? ":" : ",:") + isNat(b - 1n) + ",<<d" + op + "2" },
             { conditionIdxs: [], replaceValues: vars, deductionIdx: vpre + "d" + b },
             op === "+" ? { conditionIdxs: [], replaceValues: vars, deductionIdx: vpre + "d" + (a + b) } : b === 1n ? { conditionIdxs: [], replaceValues: [], deductionIdx: ":" + isNat(a) + ",<.0+" } :
                 { conditionIdxs: [], replaceValues: vars, deductionIdx: vpre + `.${a * (b - 1n)}+${a}` },
@@ -1431,8 +1432,9 @@ export class FormalSystem {
             let oneLevel = independentItems && inlineMode === "inline";
             if (topLevel)
                 this.topLevelOneLevel = oneLevel;
+            let stack = [];
             try {
-                const stack = [{ rule: step.deductionIdx, expanding: !!inlineMode, iterator: this.deductChecked(step, inlineMode, partialTest, mode => {
+                stack = [{ rule: step.deductionIdx, expanding: !!inlineMode, iterator: this.deductChecked(step, inlineMode, partialTest, mode => {
                             oneLevel = independentItems && mode === "inline";
                             if (topLevel)
                                 this.topLevelOneLevel = oneLevel;
@@ -1465,6 +1467,17 @@ export class FormalSystem {
                     }
                 }
                 return result;
+            }
+            catch (e) {
+                // Unwind suspended frames so their finally blocks restore
+                // scratch proposition lists and binder-check guards.
+                for (let i = stack.length - 1; i >= 0; i--) {
+                    try {
+                        stack[i].iterator.return(undefined);
+                    }
+                    catch { }
+                }
+                throw e;
             }
             finally {
                 this.deductionDepth--;
@@ -1574,38 +1587,71 @@ export class FormalSystem {
         if (typeof netInlineMode === "function")
             netInlineMode = netInlineMode(step, replacedConclusion);
         onMode?.(netInlineMode);
-        if (!netInlineMode || !this.hasProofSteps(deduction)) {
+        // A macro can bind a parameter in an intermediate formula even when its
+        // conclusion uses the parameter only as a term. Validate such instantiations
+        // by replaying the current layer in a scratch proposition list.
+        const hasSteps = this.hasProofSteps(deduction);
+        const nonVariableTerms = Object.entries(matchTable).filter(([name, value]) => {
+            if (!replaceTypes[name])
+                return false;
+            const variable = assert.getVarName(value);
+            return !variable || assert.isConst(variable);
+        }).map(([name]) => name);
+        let checkBinders = !netInlineMode && hasSteps && nonVariableTerms.length > 0;
+        // Kernel-generated recipes (c/v/u/...) replay steps of rules that were
+        // already admitted; their instantiations are checked when a user applies them.
+        if (this.generationDepth > 0)
+            checkBinders = false;
+        if (!hasSteps || (!netInlineMode && !checkBinders)) {
             return this.propositions.push({ value: replacedConclusion, from: step }) - 1;
         }
-        // if it is macro and inline, expand substeps 
+        // if it is macro and inline (or binder check), expand substeps 
         const steps = this.getProofSteps(deduction);
         const stepOutputs = [];
-        // find outter tempvars
-        let tempvars = new Set;
-        Object.values(matchTable).forEach(v => this.findLocalNamesInAst(v, this.localNameRule, tempvars));
-        for (const [substepIdx, substep] of steps.entries()) {
-            // if condition number is positive, use given macro condition props
-            // if condition number is negative, this implies newly deducted props, which is relative to the end of prop list
-            const replacedConditionIdxs = substep.conditionIdxs.map(idx => {
-                if (idx >= 0)
-                    return conditionIdxs[idx];
-                return stepOutputs[substepIdx + idx];
-            });
-            const replaceValues = substep.replaceValues.map(ast => {
-                const replaced = astmgr.clone(ast);
-                this.replaceTempVar(replaced, tempvars);
-                // this.replaceTempVar
-                astmgr.replaceByMatchTable(replaced, matchTable);
-                return replaced;
-            });
-            const lastPos = yield { step: { deductionIdx: substep.deductionIdx, replaceValues, conditionIdxs: replacedConditionIdxs }, mode: netInlineMode === "deep" ? inlineMode : null };
-            stepOutputs.push(lastPos);
+        const original = this.propositions;
+        let inputConditions = conditionIdxs;
+        if (checkBinders) {
+            if (this.checkingBinders.has(deduction))
+                throw errorMsg + TR("检测到可能的循环定义");
+            this.checkingBinders.add(deduction);
+            this.propositions = conditionIdxs.map(idx => original[idx]);
+            inputConditions = conditionIdxs.map((_, idx) => idx);
         }
-        const propLength = this.propositions.length;
-        if (!astmgr.equal(this.propositions[propLength - 1]?.value, replacedConclusion)) {
-            throw new Error("展开结果与规则结论不一致 / Expanded proof does not match the rule conclusion: " + deductionIdx);
+        try {
+            // find outter tempvars
+            let tempvars = new Set;
+            Object.values(matchTable).forEach(v => this.findLocalNamesInAst(v, this.localNameRule, tempvars));
+            for (const [substepIdx, substep] of steps.entries()) {
+                // if condition number is positive, use given macro condition props
+                // if condition number is negative, this implies newly deducted props, which is relative to the end of prop list
+                const replacedConditionIdxs = substep.conditionIdxs.map(idx => {
+                    if (idx >= 0)
+                        return inputConditions[idx];
+                    return stepOutputs[substepIdx + idx];
+                });
+                const replaceValues = substep.replaceValues.map(ast => {
+                    const replaced = astmgr.clone(ast);
+                    this.replaceTempVar(replaced, tempvars);
+                    astmgr.replaceByMatchTable(replaced, matchTable);
+                    return replaced;
+                });
+                const lastPos = yield { step: { deductionIdx: substep.deductionIdx, replaceValues, conditionIdxs: replacedConditionIdxs }, mode: netInlineMode === "deep" ? inlineMode : null };
+                stepOutputs.push(lastPos);
+            }
+            const propLength = this.propositions.length;
+            if (!astmgr.equal(this.propositions[propLength - 1]?.value, replacedConclusion)) {
+                throw new Error("展开结果与规则结论不一致 / Expanded proof does not match the rule conclusion: " + deductionIdx);
+            }
+            if (!checkBinders)
+                return propLength - 1;
         }
-        return propLength - 1;
+        finally {
+            if (checkBinders) {
+                this.propositions = original;
+                this.checkingBinders.delete(deduction);
+            }
+        }
+        return original.push({ value: replacedConclusion, from: step }) - 1;
     }
     expandMacroWithProp(propositionIdx) {
         return this.evaluate(() => this.expandMacroWithPropChecked(propositionIdx));
@@ -2100,7 +2146,7 @@ export class FormalSystem {
     }
     metaNewVerbChecked(replaceValues, from) {
         this.invalidateGenerated();
-        const [fnAst, exprAst, paramAsts] = replaceValues;
+        const [fnAst, inputExprAst, paramAsts] = replaceValues;
         if (!paramAsts.length)
             throw null;
         if (fnAst.type !== "replvar")
@@ -2114,6 +2160,16 @@ export class FormalSystem {
         const fnCheckRes = this.fns.has(fnAst.name) || this.verbs.has(fnAst.name);
         if (fnCheckRes)
             throw TR(`匹配条件##newfn($$0)时：$$0已有定义`);
+        const exprAst = astmgr.clone(inputExprAst);
+        assert.checkGrammer(exprAst, "p");
+        assert.expand(exprAst, false);
+        // A predicate definition must not depend on an undeclared parameter.
+        // Otherwise generalizing that hidden variable changes the definition.
+        const freeVars = new Set;
+        assert.getFreeVars(exprAst, freeVars);
+        if (Array.from(freeVars).some(v => !paramAsts.some(p => p.name === v) && !assert.isConst(v))) {
+            throw TR("表达式不能有自由变量");
+        }
         const deduction = astmgr.clone(this.metaRules["prd"].value.nodes[1].nodes[0].nodes[0]);
         const replTable = {
             "$$0": fnAst,
