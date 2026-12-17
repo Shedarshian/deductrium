@@ -1313,7 +1313,7 @@ export class FormalSystem {
                         if (child.mode) active.add(child.step.deductionIdx);
                         let budget = frame.budget;
                         if (child.binderCheck) budget = frame.replayBudget ??= frame.budget ?? new EvaluationBudget(this.binderReplayLimits);
-                        stack.push({ rule: child.step.deductionIdx, expanding: !!child.mode, iterator: this.deductChecked(child.step, child.mode), budget });
+                        stack.push({ rule: child.step.deductionIdx, expanding: !!child.mode, iterator: this.deductChecked(child.step, child.mode, undefined, undefined, child.binderCheck), budget });
                         result = undefined;
                     }
                 }
@@ -1350,7 +1350,7 @@ export class FormalSystem {
         this.evaluation = current;
         try { return withBudget(current, action); } finally { this.evaluation = previous; }
     }
-    private *deductChecked(step: DeductionStep, inlineMode?: DeductInlineMode | ((step: DeductionStep, conclusion: AST) => DeductInlineMode), partialTest?: boolean, onMode?: (mode: DeductInlineMode) => void): Generator<DeductChild, number, number> {
+    private *deductChecked(step: DeductionStep, inlineMode?: DeductInlineMode | ((step: DeductionStep, conclusion: AST) => DeductInlineMode), partialTest?: boolean, onMode?: (mode: DeductInlineMode) => void, inBinderReplay?: boolean): Generator<DeductChild, number, number> {
         const { conditionIdxs, deductionIdx, replaceValues } = step;
         const deduction = this.generateDeduction(deductionIdx);
         const errorMsg = TR(`规则 `) + deductionIdx + TR(` 推理失败:`);
@@ -1448,7 +1448,10 @@ export class FormalSystem {
             const variable = assert.getVarName(value);
             return !variable || assert.isConst(variable);
         }).map(([name]) => name);
-        let checkBinders = !netInlineMode && hasSteps && nonVariableTerms.length > 0;
+        // The check covers the rule's current layer only. Steps replayed by it
+        // are not checked again here: each layer is checked when it is itself
+        // applied or expanded, as with every other proof body (lazy evaluation).
+        let checkBinders = !netInlineMode && !inBinderReplay && hasSteps && nonVariableTerms.length > 0;
         // Kernel-generated recipes (c/v/u/...) replay steps of rules that were
         // already admitted; their instantiations are checked when a user applies them.
         if (this.generationDepth > 0) checkBinders = false;
