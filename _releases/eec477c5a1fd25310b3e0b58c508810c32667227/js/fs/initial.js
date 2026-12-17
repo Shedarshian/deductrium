@@ -426,13 +426,18 @@ export function initFormalSystem(creative) {
         "< f />#整数与小数定义::1": [],
         "ddkCut": ["⊢ Va(DdkCut(a) <> (~a={}&~a=Q&(Q\\a) U a = Q  & VxVy:(x@a>y@Q\\a>(x<=y&~x=y) ) & ~Ex(x@a&Vy(y@a>x>=y))))", "集合符号定义", null],
         "dR": ["⊢ R={a@Pow(Q)|DdkCut(a)}", "集合符号定义", null],
+        "dQ2R": ["$x@Q⊢Q2R($x)={a@Q|a<=$x&~a=$x}", "集合符号定义", null],
         "dR+": ["⊢VxVy(x@R>y@R>x+y={z@Q|EmEn(m@x&n@y&z=m+n)})", "集合符号定义", null],
         "dR-": ["⊢VxVy(x@R>y@R>x-y={z@Q|EmEn(m@x&n@Q\\y&z=m-n)})", "集合符号定义", null],
-        "dR*1": ["⊢VxVy(x@R>y@R>Vm(m@Q\\x>m>=0q)>Vm(m@Q\\y>m>=0q)>x*y={z@Q|~EmEn(m@Q\\x&n@Q\\y&z=m*n)})", "集合符号定义", null],
+        "dR*1": ["⊢VxVy(x@R>y@R>x>=0r>y>=0r>x*y={z@Q|~EmEn(m@Q\\x&n@Q\\y&z=m*n)})", "集合符号定义", null],
         "dR*2": ["⊢VxVy(x@R>y@R>(x*y = 0r-(0r-x)*y & x*y = 0r-x*(0r-y)))", "集合符号定义", null],
-        "dR/1": ["⊢VxVy(x@R>y@R> 0q@x > y/x = y*{z@Q|z>=0&Em(m@x&z=1q/m)})", "集合符号定义", null],
-        "dR/2": ["⊢VxVy(x@R>y@R>x/(0r-y)=0r-x/y)", "集合符号定义", null],
+        "dR/1": ["⊢Vx:Vy:(x@R>y@R>0q@x>y/x=y*{z@Q|(z<=0q|Em:(m@Q\\x&~m<=0q&z<=1q/m&~z=1q/m))})", "集合符号定义", null],
+        "dR/2": ["⊢Vx:Vy:(x@R>y@R>~y=0r>x/(0r-y)=0r-x/y)", "集合符号定义", null],
         "dR<=": ["⊢$x@R>$y@R>($x<=$y <> $x<$y))", "集合符号定义", null],
+        "dsqrt": ["⊢$x@R>($x>=0r>sqrt($x)={q@Q|(~0q<=q|q*q@$x)})", "集合符号定义", null],
+        "dQsqrt2": ["⊢Qsqrt2={a@R|Ex:Ey:(x@Q&y@Q&a=Q2R(x)+Q2R(y)*sqrt(2r))}", "集合符号定义", null],
+        "dCauchy": ["⊢Vl:(l<NXQ>(Cauchy(l)<>(Vn:(n@N>E!q:(q@Q&(n,q)@l)))&Ve:((e@Q&e>=0q&~e=0q)>En:(n@N&VuVv:((u@N&v@N&u>=n&v>=n)>VluVlv:((u,lu)@l>(v,lv)@l>(lu-lv)*(lu-lv)<=e)))))))", "集合符号定义", null],
+        "dCauchy2R": ["⊢Cauchy(l)>Cauchy2R(l)={q@Q|En:(n@N&Ey:(y@Q&(n,y)@l&~q>=y))}", "集合符号定义", null],
         "< f />#实数": [],
         "< f />#数系": [],
     };
@@ -441,9 +446,9 @@ export function initFormalSystem(creative) {
         "vmp": ["(V$2:($0>$1)),(V$2:$0)⊢(V$2:$1)", "元规则生成*", [["a5", [], ["$2", "$0", "$1"]], ["mp", [-1, 0], []], ["mp", [-1, 1], []]]],
         "ump": ["#nf($0,$2)>#nf($1,$2),#nf($0,$2)⊢(V$2:#nf($1,$2))", "元规则生成*", [["mp", [0, 1], []], ["a6", [], ["$1", "$2"]], ["mp", [-1, -2], []]]],
     };
-    const consts = ["{}", "omega", "N", "Z", "+0", "-0", "Q", "R"];
-    const fns = ["Union", "Pow", "S", "Pr1", "Pr2", "Z", "Q"];
-    const verbs = ["Prime", "Equiv", "Order", "WellOrder", "Rel", "DdkCut", "Point", "Line", "Plane", "Between", "Angle"];
+    const consts = ["{}", "omega", "N", "Z", "+0", "-0", "Q", "R", "Qsqrt2"];
+    const fns = ["Union", "Pow", "S", "Pr1", "Pr2", "Z", "Q", "Q2R", "sqrt", "Cauchy2R"];
+    const verbs = ["Prime", "Equiv", "Order", "WellOrder", "Rel", "DdkCut", "Cauchy", "Point", "Line", "Plane", "Between", "Angle"];
     const sp = new SavesParser();
     sp.deserializeArr(fs, [consts, fns, verbs, [], sysAxioms, null, null]);
     if (creative)

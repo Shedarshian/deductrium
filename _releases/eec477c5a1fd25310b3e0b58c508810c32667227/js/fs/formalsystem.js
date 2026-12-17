@@ -1,85 +1,78 @@
-import { ASTMgr, AST, ReplvarMatchTable } from "./astmgr.js";
-import { AssertionSystem, ReplvarTypeTable } from "./assertion.js";
+import { ASTMgr } from "./astmgr.js";
+import { AssertionSystem } from "./assertion.js";
 import { Proof } from "./proof.js";
 import { ASTParser } from "./astparser.js";
 import { TR } from "../lang.js";
-import { ConstrainSolver, RuleParser, RuleTree } from "./metarule.js";
+import { ConstrainSolver, RuleParser } from "./metarule.js";
 import { defaultEvaluationLimits, EvaluationBudget, withBudget } from "./evaluation.js";
-export type DeductionStep = { conditionIdxs: number[], deductionIdx: string, replaceValues: AST[] }
-export type ProofSource = {
-    length: number, dependencies: readonly string[], load: () => DeductionStep[],
-    serialize?: () => [string, number[], string[]][]
-};
-export type Deduction = { value: AST, conditions: AST[], conclusion: AST, replaceNames: string[], replaceTypes: { [replvar: string]: boolean }, from: string, steps?: DeductionStep[], proof?: ProofSource, tempvars: Set<string>, liftable?: boolean };
-export type MetaRule = { value: AST, conditions: AST[], conclusions: AST[], replaceNames: string[], conditionDeductionIdxs: number[], from: string };
-export type MetaMacro = { inputs: string[], output: RuleTree, from: string };
-export type Proposition = { value: AST, from: DeductionStep };
-export type DeductInlineMode = "inline" | "deep" | null;
-export type ExpansionPreparationOptions = {
-    signal?: AbortSignal;
-    onProgress?: (progress: { rules: number, references: number }) => void;
-    allowAllMetaRules?: boolean;
-};
 const astmgr = new ASTMgr;
 const assert = new AssertionSystem;
 const parser = new ASTParser;
 const ruleparser = new RuleParser();
 export class FormalSystem {
     evaluationLimits = { ...defaultEvaluationLimits };
-    private evaluation?: EvaluationBudget;
-    private generating = new Set<string>();
-    private generationDepth = 0;
-    private proofCache = new Map<Deduction, { steps: DeductionStep[], weight: number }>();
-    private proofCacheSize = 0;
-    private generated = new Map<string, Deduction>();
-    private generatedWeights = new WeakMap<Deduction, number>();
-    private liftability = new WeakMap<Deduction, boolean>();
-    private environmentVersion = 0;
-    private deductionDepth = 0;
-    private topLevelOneLevel = false;
-    private replayingCurrentLayer = false;
-
-    isMacro(d: Deduction) { return !!d && (d.steps !== undefined || d.proof !== undefined); }
-    private hasProofSteps(d: Deduction) { return !!(d?.steps?.length || d?.proof?.length); }
-    private proofDependencies(d: Deduction): readonly string[] {
+    evaluation;
+    generating = new Set();
+    generationDepth = 0;
+    proofCache = new Map();
+    proofCacheSize = 0;
+    generated = new Map();
+    generatedWeights = new WeakMap();
+    liftability = new WeakMap();
+    environmentVersion = 0;
+    deductionDepth = 0;
+    topLevelOneLevel = false;
+    replayingCurrentLayer = false;
+    isMacro(d) { return !!d && (d.steps !== undefined || d.proof !== undefined); }
+    hasProofSteps(d) { return !!(d?.steps?.length || d?.proof?.length); }
+    proofDependencies(d) {
         return d.proof?.dependencies ?? d.steps?.map(s => s.deductionIdx) ?? [];
     }
-    private *dependencyAtoms(rule: Deduction): Generator<string> {
+    *dependencyAtoms(rule) {
         for (const dependency of this.proofDependencies(rule)) {
-            const atoms: string[] = [];
+            const atoms = [];
             this.getAtomDeductionTokens(dependency, atoms);
-            for (const atom of atoms) if (atom !== "#") yield atom;
+            for (const atom of atoms)
+                if (atom !== "#")
+                    yield atom;
         }
     }
     /** Prepare admissibility certificates bottom-up, without reading proof
      * bodies or consuming the visible expansion's single-operation budget.
      * Large cold-cache dependency graphs yield to the UI between batches. */
-    async prepareExpansion(name: string, options: ExpansionPreparationOptions = {}): Promise<void> {
+    async prepareExpansion(name, options = {}) {
         const version = this.environmentVersion;
         const propositions = this.propositions;
         const saved = propositions.slice();
         const deadline = performance.now() + 30_000;
-        const roots: string[] = [];
+        const roots = [];
         this.getAtomDeductionTokens(name, roots);
-        const visiting = new Set<Deduction>();
-        const stack: { rule: Deduction, atoms: Generator<string>, supported: boolean }[] = [];
+        const visiting = new Set();
+        const stack = [];
         let rules = 0, references = 0, ticks = 0;
         const check = () => {
-            if (options.signal?.aborted) throw new Error("已取消依赖准备 / Dependency preparation cancelled");
-            if (version !== this.environmentVersion) throw new Error("规则已变化，请重新展开 / Rules changed during preparation");
+            if (options.signal?.aborted)
+                throw new Error("已取消依赖准备 / Dependency preparation cancelled");
+            if (version !== this.environmentVersion)
+                throw new Error("规则已变化，请重新展开 / Rules changed during preparation");
             if (performance.now() > deadline || rules > 100_000 || references > 1_000_000) {
                 throw new Error("依赖准备超过预算，已停止本次操作 / Dependency preparation budget exceeded");
             }
         };
-        const resolve = (atom: string) => {
+        const resolve = (atom) => {
             const original = this.fastmetarules;
             try {
-                if (options.allowAllMetaRules) this.fastmetarules = "cvuqe><:#zZQR";
+                if (options.allowAllMetaRules)
+                    this.fastmetarules = "cvuqe><:#zZQR";
                 return this.generateDeduction(atom);
-            } finally { this.fastmetarules = original; }
+            }
+            finally {
+                this.fastmetarules = original;
+            }
         };
-        const push = (rule: Deduction) => {
-            if (visiting.has(rule)) throw new Error("循环证明依赖 / Cyclic proof dependency");
+        const push = (rule) => {
+            if (visiting.has(rule))
+                throw new Error("循环证明依赖 / Cyclic proof dependency");
             visiting.add(rule);
             stack.push({ rule, atoms: this.dependencyAtoms(rule), supported: !!rule.liftable });
         };
@@ -87,20 +80,22 @@ export class FormalSystem {
         check();
         report();
         // Paint the preparation hint and allow cancellation before starting.
-        await new Promise<void>(done => setTimeout(done, 0));
+        await new Promise(done => setTimeout(done, 0));
         let sliceStart = performance.now();
         for (const root of roots) {
             check();
-            if (root === "#") continue;
+            if (root === "#")
+                continue;
             const rule = resolve(root);
-            if (!rule || this.liftability.has(rule)) continue;
+            if (!rule || this.liftability.has(rule))
+                continue;
             push(rule);
             while (stack.length) {
                 if (++ticks % 256 === 0) {
                     check();
                     if (performance.now() - sliceStart >= 8) {
                         report();
-                        await new Promise<void>(done => setTimeout(done, 0));
+                        await new Promise(done => setTimeout(done, 0));
                         check();
                         sliceStart = performance.now();
                     }
@@ -112,14 +107,21 @@ export class FormalSystem {
                     rules++;
                     visiting.delete(frame.rule);
                     stack.pop();
-                    if (stack.length && !frame.supported) stack[stack.length - 1].supported = false;
-                } else {
+                    if (stack.length && !frame.supported)
+                        stack[stack.length - 1].supported = false;
+                }
+                else {
                     references++;
                     const child = resolve(next.value);
-                    if (!child) { frame.supported = false; continue; }
+                    if (!child) {
+                        frame.supported = false;
+                        continue;
+                    }
                     const supported = this.liftability.get(child);
-                    if (supported === false) frame.supported = false;
-                    if (supported === undefined) push(child);
+                    if (supported === false)
+                        frame.supported = false;
+                    if (supported === undefined)
+                        push(child);
                 }
             }
         }
@@ -130,42 +132,55 @@ export class FormalSystem {
             throw new Error("定理列表已变化，请重新展开 / Propositions changed during preparation");
         }
     }
-    private canLift(root: Deduction): boolean {
+    canLift(root) {
         const cached = this.liftability.get(root);
-        if (cached !== undefined) return cached;
-        const visiting = new Set<Deduction>();
-        const visited = new Set<Deduction>();
+        if (cached !== undefined)
+            return cached;
+        const visiting = new Set();
+        const visited = new Set();
         const stack = [{ rule: root, exit: false }];
         while (stack.length) {
             this.evaluation?.check();
             const { rule, exit } = stack.pop();
-            if (exit) { visiting.delete(rule); visited.add(rule); this.liftability.set(rule, true); continue; }
-            if (this.liftability.get(rule) === false) return false;
-            if (visited.has(rule) || this.liftability.get(rule) === true) continue;
-            if (visiting.has(rule)) throw new Error("循环证明依赖 / Cyclic proof dependency");
-            if (!rule.liftable) return false;
+            if (exit) {
+                visiting.delete(rule);
+                visited.add(rule);
+                this.liftability.set(rule, true);
+                continue;
+            }
+            if (this.liftability.get(rule) === false)
+                return false;
+            if (visited.has(rule) || this.liftability.get(rule) === true)
+                continue;
+            if (visiting.has(rule))
+                throw new Error("循环证明依赖 / Cyclic proof dependency");
+            if (!rule.liftable)
+                return false;
             visiting.add(rule);
             stack.push({ rule, exit: true });
             // Inspect references, not transformed proof bodies. A conditional
             // primitive needs an existing admissibility certificate (the mp seed).
             for (const dependency of this.proofDependencies(rule)) {
-                const atoms: string[] = [];
+                const atoms = [];
                 this.getAtomDeductionTokens(dependency, atoms);
                 for (const atom of atoms) {
-                    if (atom === "#") continue;
+                    if (atom === "#")
+                        continue;
                     const child = this.generateDeduction(atom);
-                    if (!child) return false;
+                    if (!child)
+                        return false;
                     stack.push({ rule: child, exit: false });
                 }
             }
         }
         return true;
     }
-    getProofSteps(d: Deduction): DeductionStep[] | undefined {
+    getProofSteps(d) {
         return this.evaluate(() => this.getProofStepsChecked(d));
     }
-    private getProofStepsChecked(d: Deduction): DeductionStep[] | undefined {
-        if (d.steps !== undefined || !d.proof) return d.steps;
+    getProofStepsChecked(d) {
+        if (d.steps !== undefined || !d.proof)
+            return d.steps;
         const cached = this.proofCache.get(d);
         if (cached) {
             this.proofCache.delete(d);
@@ -177,8 +192,10 @@ export class FormalSystem {
         let weight = steps.length;
         for (const step of steps) {
             weight += step.conditionIdxs.length;
-            for (const value of step.replaceValues) weight += this.astWeight(value);
-            if (weight > 100_000) break;
+            for (const value of step.replaceValues)
+                weight += this.astWeight(value);
+            if (weight > 100_000)
+                break;
         }
         // Large bodies can be consumed without retaining a second resident copy.
         if (weight <= 100_000) {
@@ -192,7 +209,7 @@ export class FormalSystem {
         }
         return steps;
     }
-    addLazyDeduction(name: string, value: AST, from: string, proof: ProofSource, tempvars = new Set<string>(), liftable = false) {
+    addLazyDeduction(name, value, from, proof, tempvars = new Set(), liftable = false) {
         this.addDeduction(name, value, from, undefined, tempvars);
         this.deductions[name].proof = { ...proof, load: () => this.evaluate(() => proof.load()) };
         this.deductions[name].liftable = liftable;
@@ -200,46 +217,59 @@ export class FormalSystem {
     }
     /** Derive a signature without materializing any referenced proof body.
      * The original transformer remains the explicit, one-level proof recipe. */
-    private deferTransform(op: "c" | "v" | ">" | "<" | "u" | "e", input: string, from: string, build: () => string): string {
+    deferTransform(op, input, from, build) {
         // Preserve the existing inverse cancellations and atomic-rule checks.
-        if ((op === ">" && input[0] === "<") || (op === "<" && input[0] === ">")) return build();
+        if ((op === ">" && input[0] === "<") || (op === "<" && input[0] === ">"))
+            return build();
         const name = op + input;
-        if (this.deductions[name]) return name;
+        if (this.deductions[name])
+            return name;
         const d = this.generateDeduction(input);
-        if (!d) return build();
-        if (op === ">" && (!d.conditions.length || input === "mp")) return build();
-        if (op === "<" && (d.conclusion.type !== "sym" || d.conclusion.name !== ">")) return build();
-        if (op === "e" && d.conditions.length !== 1) return build();
-        if (op === "u" && !d.conditions.length) return build();
-        if (["v", ">", "u"].includes(op) && !this.isMacro(d)) return build();
-        if (!this.canLift(d)) return build();
+        if (!d)
+            return build();
+        if (op === ">" && (!d.conditions.length || input === "mp"))
+            return build();
+        if (op === "<" && (d.conclusion.type !== "sym" || d.conclusion.name !== ">"))
+            return build();
+        if (op === "e" && d.conditions.length !== 1)
+            return build();
+        if (op === "u" && !d.conditions.length)
+            return build();
+        if (["v", ">", "u"].includes(op) && !this.isMacro(d))
+            return build();
+        if (!this.canLift(d))
+            return build();
         const variable = this._findNewReplName(input);
-        const wrap = (symbol: string, ast: AST): AST => ({ type: "sym", name: symbol, nodes: [astmgr.clone(variable), astmgr.clone(ast)] });
+        const wrap = (symbol, ast) => ({ type: "sym", name: symbol, nodes: [astmgr.clone(variable), astmgr.clone(ast)] });
         // addHypothese/expand retain the assertion normalization used by the
         // proof transformer, without visiting any of the input's subproofs.
         const oldP = this.propositions;
-        let conditions: AST[];
+        let conditions;
         let rawConditions = d.conditions;
-        let conclusion: AST;
+        let conclusion;
         try {
             this.propositions = [];
             if (op === "c" || op === "v" || op === "e") {
                 const symbol = op === "c" ? ">" : op === "e" ? "E" : "V";
                 rawConditions = d.conditions.map(c => wrap(symbol, c));
                 conclusion = wrap(symbol, d.conclusion);
-            } else if (op === ">") {
+            }
+            else if (op === ">") {
                 rawConditions = d.conditions.slice(0, -1);
                 conclusion = { type: "sym", name: ">", nodes: [astmgr.clone(d.conditions[d.conditions.length - 1]), astmgr.clone(d.conclusion)] };
-            } else if (op === "<") {
+            }
+            else if (op === "<") {
                 rawConditions = [...d.conditions, d.conclusion.nodes[0]];
                 conclusion = astmgr.clone(d.conclusion.nodes[1]);
-            } else {
+            }
+            else {
                 // Use the same hypothesis normalization and match table as
                 // the original generalization transformer. Re-applying d to
                 // the wrapped hypotheses would impose different constraints.
-                const replacements: ReplvarMatchTable = {};
+                const replacements = {};
                 for (const c of d.conditions) {
-                    if (assert.nf(variable.name, c) === -1) throw TR("元推理结论规则中的条件中的#nf函数永远无法通过验证");
+                    if (assert.nf(variable.name, c) === -1)
+                        throw TR("元推理结论规则中的条件中的#nf函数永远无法通过验证");
                     this.addHypothese({ type: "fn", name: "#nf", nodes: [astmgr.clone(c), astmgr.clone(variable)] });
                     assert.match(this.propositions[this.propositions.length - 1].value, c, /^\$/, false, replacements, {}, null, []);
                 }
@@ -252,12 +282,15 @@ export class FormalSystem {
             rawConditions.forEach(c => this.addHypothese(c));
             conditions = this.propositions.map(p => p.value);
             assert.expand(conclusion, false);
-        } finally { this.propositions = oldP; }
-        const value: AST = { type: "meta", name: "⊢", nodes: [
-            { type: "fn", name: "#array", nodes: conditions },
-            { type: "fn", name: "#array", nodes: [conclusion] }
-        ] };
-        let rule: Deduction;
+        }
+        finally {
+            this.propositions = oldP;
+        }
+        const value = { type: "meta", name: "⊢", nodes: [
+                { type: "fn", name: "#array", nodes: conditions },
+                { type: "fn", name: "#array", nodes: [conclusion] }
+            ] };
+        let rule;
         this.addLazyDeduction(name, value, from, {
             length: 1, dependencies: [input],
             load: () => {
@@ -272,11 +305,19 @@ export class FormalSystem {
                 try {
                     const builtName = this.generateRule(() => this.fuseTransformProof(name, from, rule) ?? build());
                     const built = this.deductions[builtName];
-                    if (!astmgr.equal(rule.value, built.value)) throw new Error("延迟证明签名不一致 / Deferred proof signature mismatch: " + name);
+                    if (!astmgr.equal(rule.value, built.value))
+                        throw new Error("延迟证明签名不一致 / Deferred proof signature mismatch: " + name);
                     return this.getProofSteps(built);
-                } finally {
-                    if (previous) this.deductions[name] = previous; else delete this.deductions[name];
-                    if (generated) this.generated.set(name, generated); else this.generated.delete(name);
+                }
+                finally {
+                    if (previous)
+                        this.deductions[name] = previous;
+                    else
+                        delete this.deductions[name];
+                    if (generated)
+                        this.generated.set(name, generated);
+                    else
+                        this.generated.delete(name);
                     this.propositions = oldP;
                     this.fastmetarules = fmr;
                 }
@@ -284,26 +325,28 @@ export class FormalSystem {
         }, new Set(d.tempvars), true);
         rule = this.deductions[name];
         this.liftability.set(rule, true);
-        if (this.generationDepth) this.generated.set(name, rule);
+        if (this.generationDepth)
+            this.generated.set(name, rule);
         return name;
     }
-    private implicationContext(antecedents: AST[], conclusion: AST): AST {
+    implicationContext(antecedents, conclusion) {
         let result = astmgr.clone(conclusion);
         for (let i = antecedents.length - 1; i >= 0; i--) {
             result = { type: "sym", name: ">", nodes: [astmgr.clone(antecedents[i]), result] };
         }
         return result;
     }
-    private contextProjection(antecedents: AST[], index: number): number {
+    contextProjection(antecedents, index) {
         const remaining = antecedents.length - index;
         let rule = remaining === 1 ? ".i" : "a1";
         if (remaining >= 3) {
             rule = ":ca1,.cs";
-            for (let i = 4; i <= remaining; i++) rule = ":c" + rule + ",.cs";
+            for (let i = 4; i <= remaining; i++)
+                rule = ":c" + rule + ",.cs";
         }
         rule = "c".repeat(index) + rule;
         const d = this.generateDeduction(rule);
-        const matches: ReplvarMatchTable = {};
+        const matches = {};
         assert.match(this.implicationContext(antecedents, antecedents[index]), d.conclusion, /^\$/, false, matches, {}, null, []);
         return this.deduct({ deductionIdx: rule, conditionIdxs: [], replaceValues: d.replaceNames.map(name => matches[name]) });
     }
@@ -311,34 +354,48 @@ export class FormalSystem {
      * compiling each intermediate > proof duplicates administrative steps;
      * the fused proof instead keeps conditioned/quantified references to the
      * original steps. */
-    private fuseTransformProof(name: string, from: string, expected: Deduction): string | undefined {
+    fuseTransformProof(name, from, expected) {
         let tree = this.getDeductionTokens(name);
         let quantified = 0, discharged = 0;
-        while (tree[0] === "v" && tree.length === 2) { quantified++; tree = tree[1]; }
-        while (tree[0] === ">" && tree.length === 2) { discharged++; tree = tree[1]; }
-        if (!discharged || quantified + discharged < 2 || tree.length !== 1) return;
+        while (tree[0] === "v" && tree.length === 2) {
+            quantified++;
+            tree = tree[1];
+        }
+        while (tree[0] === ">" && tree.length === 2) {
+            discharged++;
+            tree = tree[1];
+        }
+        if (!discharged || quantified + discharged < 2 || tree.length !== 1)
+            return;
         const baseName = tree[0];
         const base = this.generateDeduction(baseName);
-        if (!this.hasProofSteps(base) || base.conditions.length < discharged) return;
-        const binders: AST[] = [];
+        if (!this.hasProofSteps(base) || base.conditions.length < discharged)
+            return;
+        const binders = [];
         let conclusion = expected.conclusion;
         for (let i = 0; i < quantified; i++) {
-            if (conclusion.type !== "sym" || conclusion.name !== "V" || conclusion.nodes[0].type !== "replvar") return;
+            if (conclusion.type !== "sym" || conclusion.name !== "V" || conclusion.nodes[0].type !== "replvar")
+                return;
             binders.push(conclusion.nodes[0]);
             conclusion = conclusion.nodes[1];
         }
-
         // Replay exactly the base macro's immediate body. All referenced
         // macros remain ordinary applications with inlineMode=null.
         const replaying = this.replayingCurrentLayer;
         this.replayingCurrentLayer = this.topLevelOneLevel;
-        try { this.expandMacroWithDefaultValue(baseName); } finally { this.replayingCurrentLayer = replaying; }
+        try {
+            this.expandMacroWithDefaultValue(baseName);
+        }
+        finally {
+            this.replayingCurrentLayer = replaying;
+        }
         const source = this.propositions.slice();
         const remaining = base.conditions.length - discharged;
         const antecedents = source.slice(remaining, base.conditions.length).map(p => p.value);
         this.propositions = [];
-        for (let i = 0; i < remaining; i++) this.currentLayerItem(() => this.addHypothese(source[i].value));
-        const mapped: number[] = [];
+        for (let i = 0; i < remaining; i++)
+            this.currentLayerItem(() => this.addHypothese(source[i].value));
+        const mapped = [];
         for (let i = 0; i < remaining; i++) {
             let result = i;
             for (let j = antecedents.length - 1; j >= 0; j--) {
@@ -346,7 +403,8 @@ export class FormalSystem {
             }
             mapped[i] = result;
         }
-        for (let i = 0; i < antecedents.length; i++) mapped[remaining + i] = this.currentLayerItem(() => this.contextProjection(antecedents, i));
+        for (let i = 0; i < antecedents.length; i++)
+            mapped[remaining + i] = this.currentLayerItem(() => this.contextProjection(antecedents, i));
         for (let i = base.conditions.length; i < source.length; i++) {
             this.currentLayerItem(() => {
                 this.evaluation.check();
@@ -362,14 +420,16 @@ export class FormalSystem {
         if (quantified) {
             const contextual = this.propositions.slice();
             this.propositions = [];
-            const replacements: ReplvarMatchTable = Object.fromEntries(binders.map(binder => [binder.name, { type: "replvar", name: "#" + binder.name }]));
-            const wrap = (ast: AST): AST => {
+            const replacements = Object.fromEntries(binders.map(binder => [binder.name, { type: "replvar", name: "#" + binder.name }]));
+            const wrap = (ast) => {
                 let result = astmgr.clone(ast);
-                for (let i = binders.length - 1; i >= 0; i--) result = { type: "sym", name: "V", nodes: [astmgr.clone(binders[i]), result] };
+                for (let i = binders.length - 1; i >= 0; i--)
+                    result = { type: "sym", name: "V", nodes: [astmgr.clone(binders[i]), result] };
                 return result;
             };
-            const generalized: number[] = [];
-            for (let i = 0; i < remaining; i++) generalized[i] = this.currentLayerItem(() => this.addHypothese(wrap(contextual[i].value)));
+            const generalized = [];
+            for (let i = 0; i < remaining; i++)
+                generalized[i] = this.currentLayerItem(() => this.addHypothese(wrap(contextual[i].value)));
             for (let i = remaining; i < contextual.length; i++) {
                 this.currentLayerItem(() => {
                     this.evaluation.check();
@@ -390,46 +450,60 @@ export class FormalSystem {
         }
         return this.addMacro(name, from);
     }
-    private invalidateGenerated() {
+    invalidateGenerated() {
         this.environmentVersion++;
         for (const [name, d] of this.generated) {
-            if (this.deductions[name] === d) delete this.deductions[name];
+            if (this.deductions[name] === d)
+                delete this.deductions[name];
         }
         this.generated.clear();
         this.proofCache.clear();
         this.proofCacheSize = 0;
         this.liftability = new WeakMap();
     }
-    private astWeight(ast: AST): number {
+    astWeight(ast) {
         const stack = [ast];
         let weight = 0;
         while (stack.length && weight <= 100_000) {
             const value = stack.pop();
             weight++;
-            if (value.nodes) for (const node of value.nodes) stack.push(node);
+            if (value.nodes)
+                for (const node of value.nodes)
+                    stack.push(node);
         }
         return weight;
     }
-    private generateRule<T>(action: () => T): T {
+    generateRule(action) {
         return this.evaluate(() => {
             this.generationDepth++;
-            try { return action(); } finally { this.generationDepth--; }
+            try {
+                return action();
+            }
+            finally {
+                this.generationDepth--;
+            }
         });
     }
-    private generateLiteral(action: () => string): string {
+    generateLiteral(action) {
         return this.generateRule(() => {
             const name = action();
             // Literal templates are built by the kernel, and their c/v
             // admissibility does not require enumerating numeric subproofs.
-            if (name) this.liftability.set(this.deductions[name], true);
+            if (name)
+                this.liftability.set(this.deductions[name], true);
             return name;
         });
     }
     /** Atomic synchronous operation, including all nested rule generation. */
-    private evaluate<T>(action: () => T): T {
+    evaluate(action) {
         if (this.evaluation) {
             this.evaluation.enter();
-            try { return action(); } finally { this.evaluation.leave(); }
+            try {
+                return action();
+            }
+            finally {
+                this.evaluation.leave();
+            }
         }
         const propositions = this.propositions;
         const saved = propositions.slice();
@@ -439,19 +513,23 @@ export class FormalSystem {
         this.evaluation = new EvaluationBudget(this.evaluationLimits);
         try {
             return withBudget(this.evaluation, action);
-        } catch (e) {
+        }
+        catch (e) {
             propositions.length = 0;
-            for (const proposition of saved) propositions.push(proposition);
+            for (const proposition of saved)
+                propositions.push(proposition);
             this.propositions = propositions;
             this.deductions = deductions;
             this.generated = generated;
             throw e;
-        } finally {
+        }
+        finally {
             this.evaluation = undefined;
             this.fastmetarules = fastmetarules;
             // Derived entries are reproducible by name. Never evict user/initial rules.
             for (const [name, d] of this.generated) {
-                if (this.deductions[name] !== d) this.generated.delete(name);
+                if (this.deductions[name] !== d)
+                    this.generated.delete(name);
             }
             let weight = 0;
             for (const d of this.generated.values()) {
@@ -459,8 +537,10 @@ export class FormalSystem {
                     let size = this.astWeight(d.value);
                     for (const step of d.steps ?? []) {
                         size += 1 + step.conditionIdxs.length;
-                        for (const value of step.replaceValues) size += this.astWeight(value);
-                        if (size > 100_000) break;
+                        for (const value of step.replaceValues)
+                            size += this.astWeight(value);
+                        if (size > 100_000)
+                            break;
                     }
                     this.generatedWeights.set(d, size);
                 }
@@ -470,38 +550,40 @@ export class FormalSystem {
                 const name = this.generated.keys().next().value;
                 const d = this.generated.get(name);
                 weight -= this.generatedWeights.get(d);
-                if (this.deductions[name] === d) delete this.deductions[name];
+                if (this.deductions[name] === d)
+                    delete this.deductions[name];
                 this.generated.delete(name);
             }
         }
     }
-    deductions: { [key: string]: Deduction } = {};
-    metaRules: { [key: string]: MetaRule } = {};
-    metaMacro: { [key: string]: MetaMacro } = {};
+    deductions = {};
+    metaRules = {};
+    metaMacro = {};
     fastmetarules = "";
     disabledMetaRules = [];
-    deductionReplNameRule: RegExp = /^\$/g;
-    localNameRule: RegExp = /^\#/g;
-    localReplacedNameRule: RegExp = /^\#\#/g;
+    deductionReplNameRule = /^\$/g;
+    localNameRule = /^\#/g;
+    localReplacedNameRule = /^\#\#/g;
     // replacedLocalNameRule: RegExp = /^&/g;
     // ignoreNfNameRule: RegExp = /^(&|#)/g;
     // fnParamNames = (n: number) => "#" + n;
-    consts = new Set<string>();
-    fns = new Set<string>();
-    verbs = new Set<string>();
-    propositions: Proposition[] = [];
+    consts = new Set();
+    fns = new Set();
+    verbs = new Set();
+    propositions = [];
+    checkingBinders = new Set();
     assert = assert;
     constructor() {
         this.assert.fns = this.fns;
         this.assert.verbs = this.verbs;
         this.assert.consts = this.consts;
     }
-    private ast2deduction(ast: AST): Deduction {
+    ast2deduction(ast) {
         assert.checkGrammer(ast, "d");
         const [conditions, conclusions] = ast.nodes;
-        const varLists: ReplvarTypeTable = {};
-        const allReplvars = new Set<string>;
-        const matchingReplvars = new Set<string>;
+        const varLists = {};
+        const allReplvars = new Set;
+        const matchingReplvars = new Set;
         conditions.nodes.map(c => {
             assert.getReplVarsType(c, varLists, false);
             astmgr.getVarNames(c, allReplvars, /^\$/);
@@ -512,7 +594,6 @@ export class FormalSystem {
         });
         assert.getReplVarsType(conclusions.nodes[0], varLists, false);
         astmgr.getVarNames(conclusions, allReplvars, /^\$/);
-
         return {
             value: ast,
             conclusion: conclusions.nodes[0],
@@ -523,11 +604,13 @@ export class FormalSystem {
             tempvars: null
         };
     }
-    private ast2metaRule(ast: AST): MetaRule {
+    ast2metaRule(ast) {
         let grammarCheck = ast.type === "meta" && ast.name === "⊢M" && ast.nodes?.length === 2;
-        if (!grammarCheck) throw TR("未找到元推理符号");
+        if (!grammarCheck)
+            throw TR("未找到元推理符号");
         const [conditions, conclusions] = ast.nodes;
-        if (!conclusions.nodes?.length) throw TR("元推理符号后面没有结论");
+        if (!conclusions.nodes?.length)
+            throw TR("元推理符号后面没有结论");
         return {
             value: ast,
             conclusions: conclusions.nodes,
@@ -536,24 +619,30 @@ export class FormalSystem {
             from: ""
         };
     }
-    getdependency(name: string, deductionIdx: string) {
-        if (!deductionIdx) return false;
-        const res: string[] = [];
+    getdependency(name, deductionIdx) {
+        if (!deductionIdx)
+            return false;
+        const res = [];
         this.getAtomDeductionTokens(deductionIdx, res);
         return name === deductionIdx || res.includes(name);
     }
-    removeDeduction(name: string) {
+    removeDeduction(name) {
         return !!this.removeDeductionWithUndo(name);
     }
-    removeDeductionWithUndo(name: string): (() => void) | null {
-        if (!this.generateDeduction(name)) throw TR("规则名称 ") + name + TR(" 不存在");
-        if (this.getDeductionTokens(name).length > 1) return null; // composed rules can be removed from the list only
+    removeDeductionWithUndo(name) {
+        if (!this.generateDeduction(name))
+            throw TR("规则名称 ") + name + TR(" 不存在");
+        if (this.getDeductionTokens(name).length > 1)
+            return null; // composed rules can be removed from the list only
         const composedDs = [];
         for (const [n, d] of Object.entries(this.deductions)) {
-            if (!this.isMacro(d)) continue;
-            if (name === n) continue;
+            if (!this.isMacro(d))
+                continue;
+            if (name === n)
+                continue;
             if (this.getDeductionTokens(n).length > 1) {
-                if (this.getdependency(name, n)) composedDs.push(n);
+                if (this.getdependency(name, n))
+                    composedDs.push(n);
                 continue;
             }
             for (const dependency of this.proofDependencies(d)) {
@@ -562,47 +651,54 @@ export class FormalSystem {
                 }
             }
         }
-
         for (const [n, p] of this.propositions.entries()) {
             if (this.getdependency(name, p.from?.deductionIdx)) {
                 throw TR("无法删除规则 ") + name + TR("，请先删除对其有依赖的定理 p") + n;
             }
         }
-
         const symbols = { dc: this.consts, df: this.fns, dv: this.verbs }[name.slice(0, 2)];
         const symbol = name.slice(2);
         const removedSymbol = symbols?.delete(symbol);
-        const removedRules = new Map<string, Deduction>();
+        const removedRules = new Map();
         for (const rule of [name, ...composedDs]) {
             const deduction = this.deductions[rule];
-            if (deduction && this.generated.get(rule) !== deduction) removedRules.set(rule, deduction);
+            if (deduction && this.generated.get(rule) !== deduction)
+                removedRules.set(rule, deduction);
             delete this.deductions[rule];
         }
         this.invalidateGenerated();
         return () => {
             this.invalidateGenerated();
-            for (const [rule, deduction] of removedRules) this.deductions[rule] = deduction;
-            if (removedSymbol) symbols.add(symbol);
+            for (const [rule, deduction] of removedRules)
+                this.deductions[rule] = deduction;
+            if (removedSymbol)
+                symbols.add(symbol);
         };
     }
-    renameDeduction(oldname: string, newname: string) {
-        if (this.getDeductionTokens(oldname).length > 1 || this.getDeductionTokens(newname).length > 1) throw TR("无法重命名快速元规则");
+    renameDeduction(oldname, newname) {
+        if (this.getDeductionTokens(oldname).length > 1 || this.getDeductionTokens(newname).length > 1)
+            throw TR("无法重命名快速元规则");
         if (oldname.match(/^[mad\.]/)) {
             throw TR("无法重命名系统规则");
         }
-        if (!this.deductions[oldname]) throw TR("规则名称 ") + oldname + TR(" 不存在");
-        if (this.deductions[newname]) throw TR("规则名称 ") + newname + TR(" 已存在");
+        if (!this.deductions[oldname])
+            throw TR("规则名称 ") + oldname + TR(" 不存在");
+        if (this.deductions[newname])
+            throw TR("规则名称 ") + newname + TR(" 已存在");
         const composedDs = [];
         for (const [n, d] of Object.entries(this.deductions)) {
-            if (!this.isMacro(d)) continue;
-            if (oldname === n) continue;
+            if (!this.isMacro(d))
+                continue;
+            if (oldname === n)
+                continue;
             if (this.getDeductionTokens(n).length > 1) {
                 if (this.getdependency(oldname, n)) {
                     composedDs.push(n);
                 }
                 continue;
             }
-            if (!this.proofDependencies(d).some(dependency => this.getdependency(oldname, dependency))) continue;
+            if (!this.proofDependencies(d).some(dependency => this.getdependency(oldname, dependency)))
+                continue;
             // Publish a new entry: preview snapshots may still reference the old one.
             const steps = this.getProofSteps(d).map(s => ({ ...s, conditionIdxs: [...s.conditionIdxs] }));
             this.deductions[n] = { ...d, steps, proof: undefined };
@@ -616,7 +712,8 @@ export class FormalSystem {
         }
         for (const [n, p] of this.propositions.entries()) {
             const s = p.from;
-            if (!s) continue;
+            if (!s)
+                continue;
             if (this.getdependency(oldname, s.deductionIdx)) {
                 const tr = this.getDeductionTokens(s.deductionIdx);
                 ruleparser.replaceNameByName(tr, oldname, newname);
@@ -630,42 +727,47 @@ export class FormalSystem {
         delete this.deductions[oldname];
         this.invalidateGenerated();
     }
-    addDeduction(name: string, d: AST, from: string, macro?: DeductionStep[], tempvars?: Set<string>) {
+    addDeduction(name, d, from, macro, tempvars) {
         const deduction = this.ast2deduction(d);
         deduction.from = from;
         deduction.steps = macro;
         deduction.tempvars = tempvars ?? this.findLocalNamesInDeductionStep(macro);
         deduction.liftable = !macro ? deduction.conditions.length === 0 :
             (this.generationDepth > 0 || macro.every(s => this.deductions[s.deductionIdx]?.liftable));
-        if (this.deductions[name]) throw TR("规则名称 ") + name + TR(" 已存在");
+        if (this.deductions[name])
+            throw TR("规则名称 ") + name + TR(" 已存在");
         if (!this.generationDepth) {
             this.environmentVersion++;
             this.liftability = new WeakMap();
         }
         this.deductions[name] = deduction;
-        if (this.generationDepth) this.generated.set(name, deduction);
+        if (this.generationDepth)
+            this.generated.set(name, deduction);
         return name;
     }
-    addMetaRule(name: string, m: AST, conditionDeductionIdxs: number[], replaceNames: string[], from: string) {
+    addMetaRule(name, m, conditionDeductionIdxs, replaceNames, from) {
         const metaRule = this.ast2metaRule(m);
         metaRule.from = from;
         metaRule.conditionDeductionIdxs = conditionDeductionIdxs;
         metaRule.replaceNames = replaceNames;
         this.metaRules[name] = metaRule;
     }
-    addMetaMacro(name: string, inputs: string[], output: RuleTree, from: string) {
-        if (this.metaRules[name]) throw TR("元规则 ") + name + TR(" 已存在");
+    addMetaMacro(name, inputs, output, from) {
+        if (this.metaRules[name])
+            throw TR("元规则 ") + name + TR(" 已存在");
         for (const i of inputs) {
-            if (i.startsWith("$$")) throw TR("元规则输入中不能包含以$$开头的变量");
+            if (i.startsWith("$$"))
+                throw TR("元规则输入中不能包含以$$开头的变量");
         }
-        const replaceInTree = (tree: RuleTree) => {
+        const replaceInTree = (tree) => {
             if (tree.length === 1) {
                 if (inputs.includes(tree[0])) {
                     tree[0] = "$$" + tree[0];
                 }
-            } else {
+            }
+            else {
                 for (let i = 1; i < tree.length; i++) {
-                    replaceInTree(tree[i] as RuleTree);
+                    replaceInTree(tree[i]);
                 }
             }
         };
@@ -680,31 +782,37 @@ export class FormalSystem {
         ast.nodes[1].nodes[0].name = ruleparser.stringify(output);
         this.addMetaRule(name, ast, inputs.map((e, i) => i), [], from);
     }
-    private _hasRpFn(m: AST) {
+    _hasRpFn(m) {
         if (m.type === "fn" && m.name === "#rp") {
             return true;
         }
-        if (!m.nodes) return false;
+        if (!m.nodes)
+            return false;
         for (const n of m.nodes) {
-            if (this._hasRpFn(n)) return true;
+            if (this._hasRpFn(n))
+                return true;
         }
         return false;
     }
-    addHypothese(m: AST, expandMode?: boolean) {
+    addHypothese(m, expandMode) {
         m = astmgr.clone(m);
-        const astAssertions: ReplvarMatchTable = {};
+        const astAssertions = {};
         assert.match(m, null, /^\$/, false, null, null, astAssertions, []);
-
         // assertions in condition can spread, i.e. fn(a,nf(a))  => fn(nf(a),nf(a))
         for (const astAss of Object.values(astAssertions)) {
             astmgr.replace(m, astAss.nodes[0], astAss);
         }
         assert.checkGrammer(m, "p");
-        if (!expandMode && this._hasLocalNames(m)) throw TR("假设中不能出现以#号开头的局部变量");
+        if (!expandMode && this._hasLocalNames(m))
+            throw TR("假设中不能出现以#号开头的局部变量");
         try {
             assert.expand(m, false);
-        } catch (e) { throw TR("假设中") + e; }
-        if (!expandMode && this._hasRpFn(m)) throw TR("假设中不能包含未化简的#rp函数，否则匹配机制将失效");
+        }
+        catch (e) {
+            throw TR("假设中") + e;
+        }
+        if (!expandMode && this._hasRpFn(m))
+            throw TR("假设中不能包含未化简的#rp函数，否则匹配机制将失效");
         this.propositions.push({ value: m, from: null });
         const dst = this.propositions.findIndex(e => e.from);
         if (dst !== -1) {
@@ -713,21 +821,23 @@ export class FormalSystem {
         return this.propositions.length - 1;
     }
     // find #0 in ast
-    private _hasLocalNames(ast: AST) {
+    _hasLocalNames(ast) {
         if (ast.type === "replvar" && ast.name.match(this.localNameRule)) {
             return true;
         }
         if (ast.nodes?.length) {
             for (const n of ast.nodes) {
-                if (this._hasLocalNames(n)) return true;
+                if (this._hasLocalNames(n))
+                    return true;
             }
         }
         return false;
     }
     // find ##0 in ast
-    private findLocalNamesInAst(ast: AST, reg: RegExp, res = new Set<string>) {
+    findLocalNamesInAst(ast, reg, res = new Set) {
         if (ast.type === "replvar" && ast.name.match(reg)) {
-            res.add(ast.name); return res;
+            res.add(ast.name);
+            return res;
         }
         if (ast.nodes?.length) {
             for (const n of ast.nodes) {
@@ -737,8 +847,9 @@ export class FormalSystem {
         return res;
     }
     // find ##0 in macro
-    findLocalNamesInDeductionStep(steps: DeductionStep[], res = new Set<string>) {
-        if (!steps) return res;
+    findLocalNamesInDeductionStep(steps, res = new Set) {
+        if (!steps)
+            return res;
         for (const step of steps) {
             for (const val of step.replaceValues) {
                 this.findLocalNamesInAst(val, this.localReplacedNameRule, res);
@@ -748,11 +859,13 @@ export class FormalSystem {
         }
         return res;
     }
-    private replaceTempVar(ast: AST, tempvarTable: Set<string>) {
+    replaceTempVar(ast, tempvarTable) {
         if (ast.type === "replvar" && ast.name.match(this.localNameRule)) {
             // ast.name = ast.name === "#" ? "##" : ast.name.replace(/^#([^#].*)$/, "##$1");
             while (tempvarTable.has(ast.name)) {
-                if (ast.name === "#") ast.name = "#0"; else
+                if (ast.name === "#")
+                    ast.name = "#0";
+                else
                     ast.name += "#";
             }
         }
@@ -763,7 +876,7 @@ export class FormalSystem {
         }
     }
     // when inline, recover ##0 to #0. if outter has #0, change it to #0#
-    private recoverTempVar(ast: AST, tempvarTable: Set<string>) {
+    recoverTempVar(ast, tempvarTable) {
         if (ast.type === "replvar" && ast.name.match(/^##.+$/)) {
             // special case: # -> ## -> ###
             ast.name = ast.name === "###" ? "#" : ast.name.replace(/^##(.+)$/, "#$1");
@@ -777,12 +890,14 @@ export class FormalSystem {
             }
         }
     }
-    addMacro(name: string, from: string) {
+    addMacro(name, from) {
         const propositionIdx = this.propositions.length - 1;
         let hypothesisAmount = this.propositions.findIndex(e => e.from);
-        if (hypothesisAmount == -1) hypothesisAmount = this.propositions.length;
-        if (propositionIdx < hypothesisAmount) throw TR("无有效定理推导步骤，创建宏推导失败");
-        const conditions: AST[] = [];
+        if (hypothesisAmount == -1)
+            hypothesisAmount = this.propositions.length;
+        if (propositionIdx < hypothesisAmount)
+            throw TR("无有效定理推导步骤，创建宏推导失败");
+        const conditions = [];
         for (let i = 0; i < hypothesisAmount; i++) {
             conditions.push(this.propositions[i].value);
         }
@@ -790,13 +905,11 @@ export class FormalSystem {
         if (this._hasLocalNames(conclusion)) {
             throw TR("局部变量不能出现在推理宏的结论中");
         }
-        const macro: DeductionStep[] = [];
+        const macro = [];
         for (let i = hypothesisAmount; i <= propositionIdx; i++) {
             const step = this.propositions[i].from;
             macro.push({
-                conditionIdxs: step.conditionIdxs.map(
-                    cidx => cidx < hypothesisAmount ? cidx : cidx - i
-                ),
+                conditionIdxs: step.conditionIdxs.map(cidx => cidx < hypothesisAmount ? cidx : cidx - i),
                 replaceValues: step.replaceValues.map(v => {
                     const newv = astmgr.clone(v);
                     return newv;
@@ -811,10 +924,11 @@ export class FormalSystem {
             ]
         }, from, macro);
     }
-    removePropositions(amount?: number) {
+    removePropositions(amount) {
         if (!isFinite(amount)) {
             this.propositions = [];
-        } else {
+        }
+        else {
             while (amount--) {
                 this.propositions.pop();
             }
@@ -822,30 +936,33 @@ export class FormalSystem {
     }
     retainLastPropositionProof() {
         const propositions = this.propositions;
-        if (propositions.length < 2) return false;
-
+        if (propositions.length < 2)
+            return false;
         const needed = new Set([propositions.length - 1]);
         // A proof step can only reference earlier propositions.
         for (let i = propositions.length - 1; i >= 0; i--) {
-            if (!needed.has(i)) continue;
-            for (const condition of propositions[i].from?.conditionIdxs ?? []) needed.add(condition);
+            if (!needed.has(i))
+                continue;
+            for (const condition of propositions[i].from?.conditionIdxs ?? [])
+                needed.add(condition);
         }
-        if (needed.size === propositions.length) return false;
-
-        const newIndices: number[] = [];
-        const kept: Proposition[] = [];
+        if (needed.size === propositions.length)
+            return false;
+        const newIndices = [];
+        const kept = [];
         for (const [i, proposition] of propositions.entries()) {
-            if (!needed.has(i)) continue;
+            if (!needed.has(i))
+                continue;
             newIndices[i] = kept.length;
             const { from } = proposition;
             kept.push(from ? { ...proposition, from: {
-                ...from, conditionIdxs: from.conditionIdxs.map(condition => newIndices[condition])
-            } } : proposition);
+                    ...from, conditionIdxs: from.conditionIdxs.map(condition => newIndices[condition])
+                } } : proposition);
         }
         this.propositions = kept;
         return true;
     }
-    private _getNewIndex(i: number, j: number, k: number): number {
+    _getNewIndex(i, j, k) {
         if (k === i) {
             return j > i ? j - 1 : j;
         }
@@ -857,9 +974,11 @@ export class FormalSystem {
         }
         return k;
     }
-    moveProposition(src: number, dst: number) {
-        if (dst === -1) dst = this.propositions.length;
-        if (src === dst || dst === src + 1) return;
+    moveProposition(src, dst) {
+        if (dst === -1)
+            dst = this.propositions.length;
+        if (src === dst || dst === src + 1)
+            return;
         // 0 1 2 | 3 4 
         const hyps = this.propositions.findIndex(e => e.from);
         if (!this.propositions[src].from) {
@@ -869,45 +988,53 @@ export class FormalSystem {
                 try {
                     this.moveProposition(src, -1);
                     this.propositions.pop();
-                } catch (e) {
+                }
+                catch (e) {
                     delete sv.from;
                     throw TR("无法移动假设条件：假设须位于其它定理之前");
                 }
                 throw TR("被移动的假设条件被删除：假设须位于其它定理之前") + " - " + parser.stringify(sv.value);
             }
-        } else if (dst < hyps) {
+        }
+        else if (dst < hyps) {
             throw TR("无法移动假设条件：假设须位于其它定理之前");
         }
         for (let i = Math.min(src, dst); i < this.propositions.length; i++) {
             const from = this.propositions[i]?.from;
-            if (!from) continue;
+            if (!from)
+                continue;
             const ni = this._getNewIndex(src, dst, i);
             for (const j of from.conditionIdxs) {
                 const nj = this._getNewIndex(src, dst, j);
                 console.assert(nj !== ni);
-                if (nj > ni) throw TR("非法移动：推出定理") + "p" + i + TR("所依赖的定理") + "p" + j + TR("无法调整至其后方");
+                if (nj > ni)
+                    throw TR("非法移动：推出定理") + "p" + i + TR("所依赖的定理") + "p" + j + TR("无法调整至其后方");
             }
         }
         for (let i = Math.min(src, dst); i < this.propositions.length; i++) {
             const from = this.propositions[i]?.from;
-            if (!from) continue;
+            if (!from)
+                continue;
             from.conditionIdxs = from.conditionIdxs.map(e => this._getNewIndex(src, dst, e));
         }
-        if (dst > src) dst--;
+        if (dst > src)
+            dst--;
         const moved = this.propositions.splice(src, 1)[0];
-        if (dst === this.propositions.length) this.propositions.push(moved);
-        else this.propositions.splice(dst, 0, moved);
-
-
+        if (dst === this.propositions.length)
+            this.propositions.push(moved);
+        else
+            this.propositions.splice(dst, 0, moved);
     }
-    isNameCanBeNewConst(name: string) {
-        if (assert.isConst(name)) return `"${name}" ` + TR(`已有定义，无法重复定义`);
+    isNameCanBeNewConst(name) {
+        if (assert.isConst(name))
+            return `"${name}" ` + TR(`已有定义，无法重复定义`);
         this.consts.add(name);
         for (const [idx, d] of Object.entries(this.deductions)) {
             try {
                 assert.checkGrammer(d.value, "d");
                 assert.getReplVarsType(d.conclusion, {}, false);
-            } catch (e) {
+            }
+            catch (e) {
                 this.consts.delete(name);
                 return TR(`定义符号失败：`) + ` ${idx} : ` + e;
             }
@@ -916,7 +1043,8 @@ export class FormalSystem {
             try {
                 assert.checkGrammer(p.value, "p");
                 assert.getReplVarsType(p.value, {}, false);
-            } catch (e) {
+            }
+            catch (e) {
                 this.consts.delete(name);
                 return TR(`定义符号失败：`) + ` p${idx} : ` + e;
             }
@@ -929,7 +1057,8 @@ export class FormalSystem {
             try {
                 assert.checkGrammer(d.value, "d");
                 assert.getReplVarsType(d.conclusion, {}, false);
-            } catch (e) {
+            }
+            catch (e) {
                 throw TR(`定义符号失败：`) + ` ${idx} : ` + e;
             }
         }
@@ -937,24 +1066,31 @@ export class FormalSystem {
             try {
                 assert.checkGrammer(p.value, "p");
                 assert.getReplVarsType(p.value, {}, false);
-            } catch (e) {
+            }
+            catch (e) {
                 throw TR(`定义符号失败：`) + ` p${idx} : ` + e;
             }
         }
         return true;
     }
-
-    generateDeductionByToken(tree: RuleTree, name = ruleparser.stringify(tree)): Deduction {
+    generateDeductionByToken(tree, name = ruleparser.stringify(tree)) {
         return this.evaluate(() => {
-            if (this.generating.has(name)) throw new Error("循环规则依赖 / Cyclic rule dependency: " + [...this.generating, name].join(" -> "));
+            if (this.generating.has(name))
+                throw new Error("循环规则依赖 / Cyclic rule dependency: " + [...this.generating, name].join(" -> "));
             this.generating.add(name);
             this.generationDepth++;
-            try { return this.generateDeductionByTokenChecked(tree, name); }
-            finally { this.generationDepth--; this.generating.delete(name); }
+            try {
+                return this.generateDeductionByTokenChecked(tree, name);
+            }
+            finally {
+                this.generationDepth--;
+                this.generating.delete(name);
+            }
         });
     }
-    private generateDeductionByTokenChecked(tree: RuleTree, name: string): Deduction {
-        if (this.deductions[name]) return this.deductions[name];
+    generateDeductionByTokenChecked(tree, name) {
+        if (this.deductions[name])
+            return this.deductions[name];
         const unlocked = this.fastmetarules;
         const from = "元规则生成*";
         const cmd = tree[0];
@@ -967,25 +1103,25 @@ export class FormalSystem {
             "u": this.metaUniversalTheorem,
         }[tree[0]];
         if (fn) {
-            if (!unlocked.includes(cmd) && cmd !== "v") throw "null";
+            if (!unlocked.includes(cmd) && cmd !== "v")
+                throw "null";
             const subRuleName = ruleparser.stringify(tree[1]);
             this.generateDeductionByToken(tree[1], subRuleName);
             return this.deductions[fn.bind(this)(subRuleName, from)];
         }
         if (tree[0] === ":") {
-            if (!unlocked.includes(":")) throw "null";
-            let tempvar: string;
-            const d1names = (tree.slice(1) as RuleTree[]).map(t => (
-                tempvar = ruleparser.stringify(t),
+            if (!unlocked.includes(":"))
+                throw "null";
+            let tempvar;
+            const d1names = tree.slice(1).map(t => (tempvar = ruleparser.stringify(t),
                 tempvar !== "#" ? this.generateDeductionByToken(t, tempvar) : null,
-                tempvar
-            ));
+                tempvar));
             const d2name = d1names.pop();
             return this.deductions[this.metaCombineTheorem(d1names, d2name, from)];
         }
         if (tree.length === 1) {
             const dname = tree[0];
-            let generated: string = null;
+            let generated = null;
             if (unlocked.includes("#")) {
                 generated ??= this.generateNatLiteralDef(dname);
                 generated ??= this.generateNatLiteralIsNat(dname);
@@ -1004,54 +1140,67 @@ export class FormalSystem {
             if (unlocked.includes("R")) {
                 generated ??= this.generateRLiteralDef(dname);
             }
-            if (generated) return this.deductions[generated];
+            if (generated)
+                return this.deductions[generated];
         }
         throw "null";
     }
-    getDeductionTokens(name: string): RuleTree {
+    getDeductionTokens(name) {
         return ruleparser.parse(name);
     }
-    getAtomDeductionTokens(name: string, res: string[] = [], token = ruleparser.parse(name)) {
+    getAtomDeductionTokens(name, res = [], token = ruleparser.parse(name)) {
         if (token.length === 1) {
             res.push(token[0]);
-        } else {
-            for (let i = 1; i < token.length; i++) this.getAtomDeductionTokens("", res, token[i] as RuleTree);
+        }
+        else {
+            for (let i = 1; i < token.length; i++)
+                this.getAtomDeductionTokens("", res, token[i]);
         }
     }
-    generateDeduction(name: string): Deduction {
-        if (!name) return null;
-        if (this.deductions[name]) return this.deductions[name];
+    generateDeduction(name) {
+        if (!name)
+            return null;
+        if (this.deductions[name])
+            return this.deductions[name];
         // Bound parser recursion before entering RuleParser's recursive descent.
-        if (name.length > 16_384) throw new Error("规则名称过长 / Rule expression too long");
+        if (name.length > 16_384)
+            throw new Error("规则名称过长 / Rule expression too long");
         try {
             return this.evaluate(() => {
                 const tokens = ruleparser.parse(name);
                 return this.generateDeductionByToken(tokens);
             });
-        } catch (e) {
-            if (e === "null") return null;
-            if (e === ",") throw TR(`使用元规则生成推理规则`) + name + TR(`时：意外出现了“,”`);
+        }
+        catch (e) {
+            if (e === "null")
+                return null;
+            if (e === ",")
+                throw TR(`使用元规则生成推理规则`) + name + TR(`时：意外出现了“,”`);
             throw TR(`使用元规则生成推理规则`) + name + TR(`时：`) + e;
         }
     }
-    generateNatLiteralDef(name: string) {
+    generateNatLiteralDef(name) {
         return this.generateLiteral(() => this.generateNatLiteralDefChecked(name));
     }
-    private generateNatLiteralDefChecked(name: string) {
+    generateNatLiteralDefChecked(name) {
         const n = name.match(/^d([1-9][0-9]+)$/);
-        if (!n || !isFinite(Number(n[1]))) return;
-        if (this.deductions[name]) return name;
+        if (!n || !isFinite(Number(n[1])))
+            return;
+        if (this.deductions[name])
+            return name;
         const num = BigInt(n[1]);
         return this.addDeduction(name, parser.parse(`⊢${num} =S(${num - 1n})`), "算数符号定义");
     }
-    generateNatLiteralIsNat(name: string, vnum = 0) {
+    generateNatLiteralIsNat(name, vnum = 0) {
         return this.generateLiteral(() => this.generateNatLiteralIsNatChecked(name, vnum));
     }
-    private generateNatLiteralIsNatChecked(name: string, vnum = 0) {
+    generateNatLiteralIsNatChecked(name, vnum = 0) {
         const vpre = "v".repeat(vnum);
         const n = name.match(/^\.([1-9][0-9]*)@N$/);
-        if (!n || !isFinite(Number(n[1]))) return;
-        if (this.deductions[vpre + name]) return vpre + name;
+        if (!n || !isFinite(Number(n[1])))
+            return;
+        if (this.deductions[vpre + name])
+            return vpre + name;
         const vars = [];
         let V = "";
         for (let i = 0; i < vnum; i++) {
@@ -1072,14 +1221,16 @@ export class FormalSystem {
         ];
         return this.addDeduction(vpre + name, parser.parse(`⊢${V}(${num}@N)`), "元规则生成*", steps, new Set());
     }
-    generateNatLiteralOp(name: string, vnum = 0) {
+    generateNatLiteralOp(name, vnum = 0) {
         return this.generateLiteral(() => this.generateNatLiteralOpChecked(name, vnum));
     }
-    private generateNatLiteralOpChecked(name: string, vnum = 0) {
+    generateNatLiteralOpChecked(name, vnum = 0) {
         const vpre = "v".repeat(vnum);
         const n = name.match(/^\.(0|[1-9][0-9]*)([\+\*])(0|[1-9][0-9]*)$/);
-        if (!n || !isFinite(Number(n[1])) || !isFinite(Number(n[3]))) return;
-        if (this.deductions[vpre + name]) return vpre + name;
+        if (!n || !isFinite(Number(n[1])) || !isFinite(Number(n[3])))
+            return;
+        if (this.deductions[vpre + name])
+            return vpre + name;
         const vars = [];
         let V = "";
         for (let i = 0; i < vnum; i++) {
@@ -1089,15 +1240,14 @@ export class FormalSystem {
         const a = BigInt(n[1]);
         const b = BigInt(n[3]);
         const op = n[2];
-        const isNat = (x: BigInt) => {
+        const isNat = (x) => {
             return x === 0n ? "apn1" : "." + x + "@N";
         };
         const steps = b === 0n ? [{ conditionIdxs: [], replaceValues: vars, deductionIdx: vpre + ":" + isNat(a) + ",<d" + op + "1" }] : [
             b > 1n ?
                 { conditionIdxs: [], replaceValues: vars, deductionIdx: vpre + "." + a + op + (b - 1n) } :
-                { conditionIdxs: [], replaceValues: vars, deductionIdx: vpre + ":" + isNat(a) + ",<d" + op + "1" }
-            ,
-            { conditionIdxs: [], replaceValues: vars, deductionIdx: vpre + ":" + isNat(a) + ",:" + isNat(b - 1n) + ",<<d" + op + "2" },
+                { conditionIdxs: [], replaceValues: vars, deductionIdx: vpre + ":" + isNat(a) + ",<d" + op + "1" },
+            { conditionIdxs: [], replaceValues: vars, deductionIdx: vpre + ":" + isNat(a) + (op === "*" ? ":" : ",:") + isNat(b - 1n) + ",<<d" + op + "2" },
             { conditionIdxs: [], replaceValues: vars, deductionIdx: vpre + "d" + b },
             op === "+" ? { conditionIdxs: [], replaceValues: vars, deductionIdx: vpre + "d" + (a + b) } : b === 1n ? { conditionIdxs: [], replaceValues: [], deductionIdx: ":" + isNat(a) + ",<.0+" } :
                 { conditionIdxs: [], replaceValues: vars, deductionIdx: vpre + `.${a * (b - 1n)}+${a}` },
@@ -1110,34 +1260,40 @@ export class FormalSystem {
         ].filter(e => e);
         return this.addDeduction(vpre + name, parser.parse(`⊢${V}(${a}${op}${b}=${op === "+" ? a + b : a * b})`), "元规则生成*", steps, new Set());
     }
-    generateZLiteralDef(name: string) {
+    generateZLiteralDef(name) {
         return this.generateLiteral(() => this.generateZLiteralDefChecked(name));
     }
-    private generateZLiteralDefChecked(name: string) {
+    generateZLiteralDefChecked(name) {
         const n = name.match(/^dZ([\+\-])?([0-9]|[1-9][0-9]+)$/);
-        if (!n) return;
-        if (this.deductions[name]) return name;
+        if (!n)
+            return;
+        if (this.deductions[name])
+            return name;
         const num = (n[1] ?? "+") + n[2];
         let pos = "0", min = "0";
         if (n[1] === "-") {
             min = n[2];
-        } else {
+        }
+        else {
             pos = n[2];
         }
         return this.addDeduction(name, parser.parse(`⊢${num} = Z((${pos},${min}))`), "算数符号定义");
     }
-    generateZLiteralIsZ(name: string) {
+    generateZLiteralIsZ(name) {
         return this.generateLiteral(() => this.generateZLiteralIsZChecked(name));
     }
-    private generateZLiteralIsZChecked(name: string) {
+    generateZLiteralIsZChecked(name) {
         const n = name.match(/^\.([\+\-])?([0-9]|[1-9][0-9]+)@Z$/);
-        if (!n) return;
-        if (this.deductions[name]) return name;
+        if (!n)
+            return;
+        if (this.deductions[name])
+            return name;
         const num = (n[1] ?? "+") + n[2];
         let pos = "apn1", min = "apn1";
         if (n[1] === "-") {
             min = Number(n[2]) !== 0 ? `.${n[2]}@N` : "apn1";
-        } else {
+        }
+        else {
             pos = Number(n[2]) !== 0 ? `.${n[2]}@N` : "apn1";
         }
         const steps = [
@@ -1147,36 +1303,39 @@ export class FormalSystem {
         ];
         return this.addDeduction(name, parser.parse(`⊢(${num}@Z)`), "元规则生成*", steps, new Set());
     }
-    generateZLiteralOp(name: string) {
+    generateZLiteralOp(name) {
         return this.generateLiteral(() => this.generateZLiteralOpChecked(name));
     }
-    private generateZLiteralOpChecked(name: string) {
+    generateZLiteralOpChecked(name) {
         const n = name.match(/^\.([\+\-])?([0-9]|[1-9][0-9]+)([\+\-\*])([\+\-])?([0-9]|[1-9][0-9]+)$/);
-        if (!n) return;
-        if (this.deductions[name] || this.generateNatLiteralOp(name)) return name;
+        if (!n)
+            return;
+        if (this.deductions[name] || this.generateNatLiteralOp(name))
+            return name;
         const num1 = (n[1] ?? "+") + n[2];
         let pos1 = "apn1", min1 = "apn1";
         let p11 = "0", p12 = "0";
         if (n[1] === "-") {
             min1 = Number(n[2]) !== 0 ? `.${n[2]}@N` : "apn1";
             p12 = n[2];
-        } else {
+        }
+        else {
             pos1 = Number(n[2]) !== 0 ? `.${n[2]}@N` : "apn1";
             p11 = n[2];
         }
-
         const num2 = (n[4] ?? "+") + n[5];
         let pos2 = "apn1", min2 = "apn1";
         let p21 = "0", p22 = "0";
         if (n[4] === "-") {
             min2 = Number(n[5]) !== 0 ? `.${n[5]}@N` : "apn1";
             p22 = n[5];
-        } else {
+        }
+        else {
             pos2 = Number(n[5]) !== 0 ? `.${n[5]}@N` : "apn1";
             p21 = n[5];
         }
         const num3 = n[3] === "+" ? BigInt(num1) + BigInt(num2) : n[3] === "-" ? BigInt(num1) - BigInt(num2) : BigInt(num1) * BigInt(num2);
-        const writeValue = (...v: string[]) => v.map(e => ({ type: "replvar", name: e } as AST));
+        const writeValue = (...v) => v.map(e => ({ type: "replvar", name: e }));
         const _0 = [{ type: "replvar", name: "0" }];
         const a8 = { conditionIdxs: [-1, -2], replaceValues: _0, deductionIdx: `<<a8` };
         const steps = [
@@ -1213,7 +1372,8 @@ export class FormalSystem {
                 steps.push({ conditionIdxs: [], replaceValues: [], deductionIdx: `:${a_min_bN}:apn1:.${b}@N,.Zr` });
                 steps.push({ conditionIdxs: [], replaceValues: [], deductionIdx: `.${a_min_b}+${b}` }, a8);
                 steps.push({ conditionIdxs: [], replaceValues: [], deductionIdx: `.0+${b}` }, a8);
-            } else {
+            }
+            else {
                 const b_min_a = b - a;
                 const b_min_aN = `.${b_min_a}@N`;
                 steps.push({ conditionIdxs: [], replaceValues: [], deductionIdx: `:apn1:${b_min_aN}:.${a}@N,.Zr` });
@@ -1222,62 +1382,68 @@ export class FormalSystem {
             }
         }
         steps.push({ conditionIdxs: [], replaceValues: [], deductionIdx: `dZ` + num3 });
-        if (a > 0n && b > 0n) steps.push({ conditionIdxs: [-1, -2], replaceValues: [], deductionIdx: `.=t` });
+        if (a > 0n && b > 0n)
+            steps.push({ conditionIdxs: [-1, -2], replaceValues: [], deductionIdx: `.=t` });
         steps.push({ conditionIdxs: [n[3] === "*" ? -2 : (18 - steps.length), -1], replaceValues: [], deductionIdx: `:#:.=s,.=t` });
         return this.addDeduction(name, parser.parse(`⊢(${num1}${n[3]}${num2}=${num3 >= 0n ? "+" + num3 : num3})`), "元规则生成*", steps, new Set());
-
     }
-    generateQLiteralDef(name: string) {
+    generateQLiteralDef(name) {
         return this.generateLiteral(() => this.generateQLiteralDefChecked(name));
     }
-    private generateQLiteralDefChecked(name: string) {
+    generateQLiteralDefChecked(name) {
         let n = name.match(/^dQ([\+\-])?([0-9]|[1-9][0-9]+)q?$/) || name.match(/^d([\+\-])?([0-9]|[1-9][0-9]+)q$/);
-        if (this.deductions[name]) return name;
+        if (this.deductions[name])
+            return name;
         if (n) {
             const num = (n[1] === "-" ? "-" : "") + n[2];
             return this.addDeduction(name, parser.parse(`⊢${num}q = Q((${(n[1] ?? "+") + n[2]},+1))`), "算数符号定义");
         }
         n = name.match(/^dQ?([\+\-])?([0-9]|[1-9][0-9]+)\.([0-9]*)q?$/);
-        if (!n) return;
+        if (!n)
+            return;
         const [_, sym, a, b] = n;
         const num = (sym === "-" ? "-" : "") + a + "." + b;
         const int = a + b;
         return this.addDeduction(name, parser.parse(`⊢${num} = Q((${(n[1] ?? "+") + (int.replace(/^0*/, "") ?? "0")},+1${"0".repeat(b.length)}))`), "算数符号定义");
     }
-    generateRLiteralDef(name: string) {
+    generateRLiteralDef(name) {
         return this.generateLiteral(() => this.generateRLiteralDefChecked(name));
     }
-    private generateRLiteralDefChecked(name: string) {
+    generateRLiteralDefChecked(name) {
         let n = name.match(/^dR([\+\-])?([0-9]|[1-9][0-9]+)r?$/) || name.match(/^d([\+\-])?([0-9]|[1-9][0-9]+)r$/);
-        if (this.deductions[name]) return name;
+        if (this.deductions[name])
+            return name;
         if (n) {
             const num = (n[1] === "-" ? "-" : "") + n[2];
             return this.addDeduction(name, parser.parse(`⊢${num}r = {x@Q|x<=${num}&~x=${num}}`), "算数符号定义");
         }
         n = name.match(/^dR?([\+\-])?([0-9]|[1-9][0-9]+)\.([0-9]*)r?$/);
-        if (!n) return;
+        if (!n)
+            return;
         const [_, sym, a, b] = n;
         const num = (sym === "-" ? "-" : "") + a + "." + b;
-
         return this.addDeduction(name, parser.parse(`⊢${num}r = {x@Q|x<=${num}&~x=${num}}`), "算数符号定义");
     }
-
-    deduct(step: DeductionStep, inlineMode?: DeductInlineMode | ((step: DeductionStep, conclusion: AST) => DeductInlineMode), partialTest?: boolean) {
+    deduct(step, inlineMode, partialTest) {
         return this.evaluate(() => {
             const topLevel = this.deductionDepth++ === 0;
             const previousOneLevel = this.topLevelOneLevel;
             const independentItems = topLevel || (this.replayingCurrentLayer && this.topLevelOneLevel);
             let oneLevel = independentItems && inlineMode === "inline";
-            if (topLevel) this.topLevelOneLevel = oneLevel;
+            if (topLevel)
+                this.topLevelOneLevel = oneLevel;
+            let stack = [];
             try {
-                const stack = [{ rule: step.deductionIdx, expanding: !!inlineMode, iterator: this.deductChecked(step, inlineMode, partialTest, mode => {
-                    oneLevel = independentItems && mode === "inline";
-                    if (topLevel) this.topLevelOneLevel = oneLevel;
-                }) }];
+                stack = [{ rule: step.deductionIdx, expanding: !!inlineMode, iterator: this.deductChecked(step, inlineMode, partialTest, mode => {
+                            oneLevel = independentItems && mode === "inline";
+                            if (topLevel)
+                                this.topLevelOneLevel = oneLevel;
+                        }) }];
                 const active = new Set(inlineMode ? [step.deductionIdx] : []);
-                let result: number;
+                let result;
                 while (stack.length) {
-                    if (!oneLevel) this.evaluation.check();
+                    if (!oneLevel)
+                        this.evaluation.check();
                     const frame = stack[stack.length - 1];
                     // A top-level one-layer operation applies independent child
                     // references. Its work is bounded per current-layer item, not
@@ -1286,76 +1452,95 @@ export class FormalSystem {
                     const next = oneLevel ? this.oneLevelItem(() => frame.iterator.next(result)) : frame.iterator.next(result);
                     if (next.done) {
                         result = next.value;
-                        if (frame.expanding) active.delete(frame.rule);
+                        if (frame.expanding)
+                            active.delete(frame.rule);
                         stack.pop();
-                    } else {
-                        const child = next.value as { step: DeductionStep, mode: typeof inlineMode };
-                        if (child.mode && active.has(child.step.deductionIdx)) throw new Error("循环证明依赖 / Cyclic proof dependency: " + child.step.deductionIdx);
-                        if (child.mode) active.add(child.step.deductionIdx);
+                    }
+                    else {
+                        const child = next.value;
+                        if (child.mode && active.has(child.step.deductionIdx))
+                            throw new Error("循环证明依赖 / Cyclic proof dependency: " + child.step.deductionIdx);
+                        if (child.mode)
+                            active.add(child.step.deductionIdx);
                         stack.push({ rule: child.step.deductionIdx, expanding: !!child.mode, iterator: this.deductChecked(child.step, child.mode) });
                         result = undefined;
                     }
                 }
                 return result;
-            } finally {
+            }
+            catch (e) {
+                // Unwind suspended frames so their finally blocks restore
+                // scratch proposition lists and binder-check guards.
+                for (let i = stack.length - 1; i >= 0; i--) {
+                    try {
+                        stack[i].iterator.return(undefined);
+                    }
+                    catch { }
+                }
+                throw e;
+            }
+            finally {
                 this.deductionDepth--;
-                if (topLevel) this.topLevelOneLevel = previousOneLevel;
+                if (topLevel)
+                    this.topLevelOneLevel = previousOneLevel;
             }
         });
     }
-    private currentLayerItem<T>(action: () => T): T {
+    currentLayerItem(action) {
         return this.topLevelOneLevel ? this.oneLevelItem(action) : action();
     }
-    private oneLevelItem<T>(action: () => T): T {
+    oneLevelItem(action) {
         const previous = this.evaluation;
         const current = new EvaluationBudget(this.evaluationLimits);
         this.evaluation = current;
-        try { return withBudget(current, action); } finally { this.evaluation = previous; }
+        try {
+            return withBudget(current, action);
+        }
+        finally {
+            this.evaluation = previous;
+        }
     }
-    private *deductChecked(step: DeductionStep, inlineMode?: DeductInlineMode | ((step: DeductionStep, conclusion: AST) => DeductInlineMode), partialTest?: boolean, onMode?: (mode: DeductInlineMode) => void): Generator<{ step: DeductionStep, mode: typeof inlineMode }, number, number> {
+    *deductChecked(step, inlineMode, partialTest, onMode) {
         const { conditionIdxs, deductionIdx, replaceValues } = step;
         const deduction = this.generateDeduction(deductionIdx);
         const errorMsg = TR(`规则 `) + deductionIdx + TR(` 推理失败:`);
-        if (!deduction) throw errorMsg + TR("规则不存在");
+        if (!deduction)
+            throw errorMsg + TR("规则不存在");
         const { conditions, conclusion, replaceNames, replaceTypes } = deduction;
-
         // firstly, match condition, get matchtable ( partial initially provided by users)
-
-        let replacedVarTypeTable: ReplvarTypeTable = {};
-        let matchTable: ReplvarMatchTable = partialTest ? {} : Object.fromEntries(replaceNames.map(
-            (replname: string, idx: number) => (
-                assert.getReplVarsType(replaceValues[idx], replacedVarTypeTable, replaceTypes[replname]),
-                [replname, astmgr.clone(replaceValues[idx])]
-            )
-        ));
+        let replacedVarTypeTable = {};
+        let matchTable = partialTest ? {} : Object.fromEntries(replaceNames.map((replname, idx) => (assert.getReplVarsType(replaceValues[idx], replacedVarTypeTable, replaceTypes[replname]),
+            [replname, astmgr.clone(replaceValues[idx])])));
         // assertions in pattern
-        let assertions: AST[] = [];
-        let assertionsFrom: number[] = [];
+        let assertions = [];
+        let assertionsFrom = [];
         // assertions in matched conditions
-        let astAssertions: ReplvarMatchTable = {};
+        let astAssertions = {};
         for (const [conditionIdx, condition] of conditions.entries()) {
             const condPropIdx = conditionIdxs[conditionIdx];
-            if (partialTest && !isFinite(condPropIdx)) return;
+            if (partialTest && !isFinite(condPropIdx))
+                return;
             const condProp = this.propositions[condPropIdx];
-            if (!condProp) throw errorMsg + TR(`第${conditionIdx + 1}个`) + TR(`条件对应的定理p`) + condPropIdx + TR(`不存在`);
+            if (!condProp)
+                throw errorMsg + TR(`第${conditionIdx + 1}个`) + TR(`条件对应的定理p`) + condPropIdx + TR(`不存在`);
             try {
                 // 
                 assert.match(condProp.value, condition, /^\$/, false, matchTable, replacedVarTypeTable, null, assertions);
-                while (assertionsFrom.length < assertions.length) assertionsFrom.push(conditionIdx);
-            } catch (e) {
+                while (assertionsFrom.length < assertions.length)
+                    assertionsFrom.push(conditionIdx);
+            }
+            catch (e) {
                 // match failed
                 throw errorMsg + TR(`第${conditionIdx + 1}个`) + TR(`条件`) + e;
             }
         }
-        replaceNames.forEach((replname: string, idx: number) => {
+        replaceNames.forEach((replname, idx) => {
             const nast = astmgr.clone(replaceValues[idx]);
             assert.expand(nast, replaceTypes[replname]);
-            assert.match(nast, null, /^\$/, replaceTypes[replname], null, null, astAssertions, assertions)
+            assert.match(nast, null, /^\$/, replaceTypes[replname], null, null, astAssertions, assertions);
         });
-
-
-        if (partialTest) return; // just test, no props to add
-
+        if (partialTest)
+            return; // just test, no props to add
         // assertions in condition can spread, i.e. fn(a,nf(a))  => fn(nf(a),nf(a))
         // we spread it over matchTable and pattern assertions
         for (const astAss of Object.values(astAssertions)) {
@@ -1366,88 +1551,121 @@ export class FormalSystem {
                 astmgr.replace(v, astAss.nodes[0], astAss);
             }
         }
-
         // then replace replvars in assertions by matchtable, and check them
-
         for (const [idx, ass] of assertions.entries()) {
             const cas = astmgr.clone(ass);
             astmgr.replaceByMatchTable(cas, matchTable);
             // todo: how to get assert's type
-            try { assert.assertUnwrap(cas, replacedVarTypeTable); } catch (e) {
+            try {
+                assert.assertUnwrap(cas, replacedVarTypeTable);
+            }
+            catch (e) {
                 // assertion in condition failed (first layer must be T)
                 throw errorMsg + TR(`第${assertionsFrom[idx] + 1}个`) + TR(`条件中:`) + e;
             }
         }
-
         // finally replace conclusion
-
         let replacedConclusion = astmgr.clone(conclusion);
-
         // to prevent #nf inconsist in conclusion, we record replaceVals
-
         astmgr.replaceByMatchTable(replacedConclusion, matchTable);
         try {
             assert.checkGrammer(replacedConclusion, "p");
             // grammar in conclusion failed
-        } catch (e) { throw TR("结论中出现语法错误：") + e }
-
-        try { assert.expand(replacedConclusion, false); } catch (e) {
+        }
+        catch (e) {
+            throw TR("结论中出现语法错误：") + e;
+        }
+        try {
+            assert.expand(replacedConclusion, false);
+        }
+        catch (e) {
             // assertion in conclusion failed (can be T or U, only F to fail)
             throw errorMsg + TR(`结论中：`) + e;
         }
-
         // if it isn't macro or not inineMode, done
-
         let netInlineMode = inlineMode;
-        if (typeof netInlineMode === "function") netInlineMode = netInlineMode(step, replacedConclusion);
+        if (typeof netInlineMode === "function")
+            netInlineMode = netInlineMode(step, replacedConclusion);
         onMode?.(netInlineMode);
-        if (!netInlineMode || !this.hasProofSteps(deduction)) {
+        // A macro can bind a parameter in an intermediate formula even when its
+        // conclusion uses the parameter only as a term. Validate such instantiations
+        // by replaying the current layer in a scratch proposition list.
+        const hasSteps = this.hasProofSteps(deduction);
+        const nonVariableTerms = Object.entries(matchTable).filter(([name, value]) => {
+            if (!replaceTypes[name])
+                return false;
+            const variable = assert.getVarName(value);
+            return !variable || assert.isConst(variable);
+        }).map(([name]) => name);
+        let checkBinders = !netInlineMode && hasSteps && nonVariableTerms.length > 0;
+        // Kernel-generated recipes (c/v/u/...) replay steps of rules that were
+        // already admitted; their instantiations are checked when a user applies them.
+        if (this.generationDepth > 0)
+            checkBinders = false;
+        if (!hasSteps || (!netInlineMode && !checkBinders)) {
             return this.propositions.push({ value: replacedConclusion, from: step }) - 1;
         }
-
-        // if it is macro and inline, expand substeps 
-
+        // if it is macro and inline (or binder check), expand substeps 
         const steps = this.getProofSteps(deduction);
-        const stepOutputs: number[] = [];
-
-        // find outter tempvars
-        let tempvars = new Set<string>;
-        Object.values(matchTable).forEach(v => this.findLocalNamesInAst(v, this.localNameRule, tempvars));
-
-        for (const [substepIdx, substep] of steps.entries()) {
-            // if condition number is positive, use given macro condition props
-            // if condition number is negative, this implies newly deducted props, which is relative to the end of prop list
-            const replacedConditionIdxs = substep.conditionIdxs.map(idx => {
-                if (idx >= 0) return conditionIdxs[idx];
-                return stepOutputs[substepIdx + idx];
-            });
-            const replaceValues = substep.replaceValues.map(ast => {
-                const replaced = astmgr.clone(ast);
-                this.replaceTempVar(replaced, tempvars);
-                // this.replaceTempVar
-                astmgr.replaceByMatchTable(replaced, matchTable);
-                return replaced;
-            });
-            const lastPos = yield { step: { deductionIdx: substep.deductionIdx, replaceValues, conditionIdxs: replacedConditionIdxs }, mode: netInlineMode === "deep" ? inlineMode : null };
-            stepOutputs.push(lastPos);
-
+        const stepOutputs = [];
+        const original = this.propositions;
+        let inputConditions = conditionIdxs;
+        if (checkBinders) {
+            if (this.checkingBinders.has(deduction))
+                throw errorMsg + TR("检测到可能的循环定义");
+            this.checkingBinders.add(deduction);
+            this.propositions = conditionIdxs.map(idx => original[idx]);
+            inputConditions = conditionIdxs.map((_, idx) => idx);
         }
-        const propLength = this.propositions.length;
-        if (!astmgr.equal(this.propositions[propLength - 1]?.value, replacedConclusion)) {
-            throw new Error("展开结果与规则结论不一致 / Expanded proof does not match the rule conclusion: " + deductionIdx);
+        try {
+            // find outter tempvars
+            let tempvars = new Set;
+            Object.values(matchTable).forEach(v => this.findLocalNamesInAst(v, this.localNameRule, tempvars));
+            for (const [substepIdx, substep] of steps.entries()) {
+                // if condition number is positive, use given macro condition props
+                // if condition number is negative, this implies newly deducted props, which is relative to the end of prop list
+                const replacedConditionIdxs = substep.conditionIdxs.map(idx => {
+                    if (idx >= 0)
+                        return inputConditions[idx];
+                    return stepOutputs[substepIdx + idx];
+                });
+                const replaceValues = substep.replaceValues.map(ast => {
+                    const replaced = astmgr.clone(ast);
+                    this.replaceTempVar(replaced, tempvars);
+                    astmgr.replaceByMatchTable(replaced, matchTable);
+                    return replaced;
+                });
+                const lastPos = yield { step: { deductionIdx: substep.deductionIdx, replaceValues, conditionIdxs: replacedConditionIdxs }, mode: netInlineMode === "deep" ? inlineMode : null };
+                stepOutputs.push(lastPos);
+            }
+            const propLength = this.propositions.length;
+            if (!astmgr.equal(this.propositions[propLength - 1]?.value, replacedConclusion)) {
+                throw new Error("展开结果与规则结论不一致 / Expanded proof does not match the rule conclusion: " + deductionIdx);
+            }
+            if (!checkBinders)
+                return propLength - 1;
         }
-        return propLength - 1;
+        finally {
+            if (checkBinders) {
+                this.propositions = original;
+                this.checkingBinders.delete(deduction);
+            }
+        }
+        return original.push({ value: replacedConclusion, from: step }) - 1;
     }
-    expandMacroWithProp(propositionIdx: number) {
+    expandMacroWithProp(propositionIdx) {
         return this.evaluate(() => this.expandMacroWithPropChecked(propositionIdx));
     }
-    private expandMacroWithPropChecked(propositionIdx: number) {
+    expandMacroWithPropChecked(propositionIdx) {
         const p = this.propositions[propositionIdx];
-        if (!p.from) throw TR("该定理为假设，无推理步骤可展开");
+        if (!p.from)
+            throw TR("该定理为假设，无推理步骤可展开");
         const { deductionIdx, conditionIdxs, replaceValues } = p.from;
-        if (!this.deductions[deductionIdx]) this.deductions[deductionIdx] = this.generateDeduction(deductionIdx);
+        if (!this.deductions[deductionIdx])
+            this.deductions[deductionIdx] = this.generateDeduction(deductionIdx);
         const from = this.deductions[deductionIdx].from;
-        if (!this.isMacro(this.deductions[deductionIdx])) throw TR(`该定理由来自<`) + TR(deductionIdx[0] === "v" ? TR("一阶逻辑公理模式") : from) + TR(`>的原子推理规则得到，无子步骤`);
+        if (!this.isMacro(this.deductions[deductionIdx]))
+            throw TR(`该定理由来自<`) + TR(deductionIdx[0] === "v" ? TR("一阶逻辑公理模式") : from) + TR(`>的原子推理规则得到，无子步骤`);
         const hyps = conditionIdxs.map(c => this.propositions[c].value);
         this.removePropositions();
         // expandMode set true to skip local var check in addHypothese
@@ -1456,20 +1674,26 @@ export class FormalSystem {
             deductionIdx, conditionIdxs: hyps.map((v, idx) => idx), replaceValues
         }, "inline");
     }
-    inlineMacroInProp(propositionIdx: number) {
+    inlineMacroInProp(propositionIdx) {
         return this.evaluate(() => this.inlineMacroInPropChecked(propositionIdx));
     }
-    private inlineMacroInPropChecked(propositionIdx: number) {
+    inlineMacroInPropChecked(propositionIdx) {
         const p = this.propositions[propositionIdx];
-        if (!p.from) throw TR("该定理为假设，无推理步骤可展开");
+        if (!p.from)
+            throw TR("该定理为假设，无推理步骤可展开");
         const { deductionIdx, conditionIdxs, replaceValues } = p.from;
-        if (!this.deductions[deductionIdx]) this.deductions[deductionIdx] = this.generateDeduction(deductionIdx);
-        if (!this.isMacro(this.deductions[deductionIdx])) throw TR(`该定理由来自<`) + TR(this.deductions[deductionIdx].from) + TR(`>的原子推理规则得到，无子步骤`);
-        const suivant: Proposition[] = [];
+        if (!this.deductions[deductionIdx])
+            this.deductions[deductionIdx] = this.generateDeduction(deductionIdx);
+        if (!this.isMacro(this.deductions[deductionIdx]))
+            throw TR(`该定理由来自<`) + TR(this.deductions[deductionIdx].from) + TR(`>的原子推理规则得到，无子步骤`);
+        const suivant = [];
         while (true) {
             const p1 = this.propositions.pop();
-            if (p1 !== p) suivant.unshift(p1);
-            if (p1 === p) { break; }
+            if (p1 !== p)
+                suivant.unshift(p1);
+            if (p1 === p) {
+                break;
+            }
         }
         const before = this.propositions.length;
         this.deduct({
@@ -1478,21 +1702,25 @@ export class FormalSystem {
         const offset = this.propositions.length - before - 1;
         while (true) {
             const p1 = suivant.shift();
-            if (!p1) break;
-            if (!p1.from) continue;
+            if (!p1)
+                break;
+            if (!p1.from)
+                continue;
             this.evaluation.check();
             this.propositions.push({ ...p1, from: { ...p1.from,
-                conditionIdxs: p1.from.conditionIdxs.map(id => id < propositionIdx ? id : id + offset)
-            } });
+                    conditionIdxs: p1.from.conditionIdxs.map(id => id < propositionIdx ? id : id + offset)
+                } });
         }
     }
-    expandMacroWithDefaultValue(deductionIdx: string, inlineMode: DeductInlineMode = "inline", expandAxiom?: boolean) {
+    expandMacroWithDefaultValue(deductionIdx, inlineMode = "inline", expandAxiom) {
         return this.evaluate(() => this.expandMacroWithDefaultValueChecked(deductionIdx, inlineMode, expandAxiom));
     }
-    private expandMacroWithDefaultValueChecked(deductionIdx: string, inlineMode: DeductInlineMode = "inline", expandAxiom?: boolean) {
+    expandMacroWithDefaultValueChecked(deductionIdx, inlineMode = "inline", expandAxiom) {
         const d = this.deductions[deductionIdx] || this.generateDeduction(deductionIdx);
-        if (!d) throw TR(`推理规则 `) + deductionIdx + TR(` 不存在`);
-        if (!expandAxiom && !this.isMacro(d)) throw TR(`无法展开原子推理规则`);
+        if (!d)
+            throw TR(`推理规则 `) + deductionIdx + TR(` 不存在`);
+        if (!expandAxiom && !this.isMacro(d))
+            throw TR(`无法展开原子推理规则`);
         this.removePropositions();
         d.conditions.forEach(dcond => this.addHypothese(dcond));
         this.deduct({
@@ -1500,19 +1728,22 @@ export class FormalSystem {
             replaceValues: d.replaceNames.map(str => ({ type: "replvar", name: str }))
         }, inlineMode);
     }
-    private _findReplNameInRule(deductionIdx: string) {
+    _findReplNameInRule(deductionIdx) {
         const d = this.deductions[deductionIdx];
-        const p = new Set<string>;
-        for (const c of d.conditions) astmgr.getVarNames(c, p, /^\$/);
+        const p = new Set;
+        for (const c of d.conditions)
+            astmgr.getVarNames(c, p, /^\$/);
         astmgr.getVarNames(d.conclusion, p, /^\$/);
         return p;
     }
-    private _findNewReplName(deductionIdx: string, p = new Set<string>) {
+    _findNewReplName(deductionIdx, p = new Set) {
         let name = "$0", i = 0;
         if (deductionIdx) {
             const d = this.deductions[deductionIdx];
-            if (!d) throw TR("无法生成中间步骤推理规则：") + deductionIdx;
-            for (const c of d.conditions) astmgr.getVarNames(c, p, /^\$/);
+            if (!d)
+                throw TR("无法生成中间步骤推理规则：") + deductionIdx;
+            for (const c of d.conditions)
+                astmgr.getVarNames(c, p, /^\$/);
             astmgr.getVarNames(d.conclusion, p, /^\$/);
         }
         while (p.has(name)) {
@@ -1520,16 +1751,19 @@ export class FormalSystem {
         }
         return { type: "replvar", name };
     }
-    metaQuantifyAxiomSchema(deductionIdx: string, from: string) {
+    metaQuantifyAxiomSchema(deductionIdx, from) {
         return this.generateRule(() => this.metaQuantifyAxiomSchemaChecked(deductionIdx, from));
     }
-    private metaQuantifyAxiomSchemaChecked(deductionIdx: string, from: string) {
+    metaQuantifyAxiomSchemaChecked(deductionIdx, from) {
         const d = this.generateDeduction(deductionIdx);
-        if (!d) throw TR(`推理规则 `) + deductionIdx + TR(` 不存在`);
-        if (d.conditions?.length) throw TR("无法匹配带条件的推理规则");
-        if (this.hasProofSteps(d)) throw TR("无法匹配非公理推理规则");
-        if (this.deductions["v" + deductionIdx]) return "v" + deductionIdx;
-
+        if (!d)
+            throw TR(`推理规则 `) + deductionIdx + TR(` 不存在`);
+        if (d.conditions?.length)
+            throw TR("无法匹配带条件的推理规则");
+        if (this.hasProofSteps(d))
+            throw TR("无法匹配非公理推理规则");
+        if (this.deductions["v" + deductionIdx])
+            return "v" + deductionIdx;
         return this.addDeduction("v" + deductionIdx, {
             type: "meta", name: "⊢",
             nodes: [
@@ -1547,51 +1781,56 @@ export class FormalSystem {
             ]
         }, from);
     }
-
-    metaExistTheorem(idx: string, from: string) {
+    metaExistTheorem(idx, from) {
         return this.generateRule(() => this.deferTransform("e", idx, from, () => this.metaExistTheoremChecked(idx, from)));
     }
-    private metaExistTheoremChecked(idx: string, from: string) {
+    metaExistTheoremChecked(idx, from) {
         const d = this.generateDeduction(idx);
-        if (d.conditions.length !== 1) throw TR("匹配条件推理规则($$0 ⊢ $$1)失败");
-        if (this.deductions["e" + idx]) return "e" + idx;
+        if (d.conditions.length !== 1)
+            throw TR("匹配条件推理规则($$0 ⊢ $$1)失败");
+        if (this.deductions["e" + idx])
+            return "e" + idx;
         const oldP = this.propositions;
         try {
             this.removePropositions();
             const s = this._findNewReplName(idx);
             let pidx = 0;
             // |- Ea   |- v(a>b)  |- Ea > Eb
-
             this.addHypothese({
                 type: "sym", name: "E", nodes: [
                     s, d.conditions[0]
                 ]
-            }); pidx++;
+            });
+            pidx++;
             const vd = this.generateDeduction(("v>" + idx).replace("><", ""));
             this.deduct({
                 deductionIdx: ("v>" + idx).replace("><", ""),
                 replaceValues: vd.replaceNames.map(e => ({ type: "replvar", name: e })),
                 conditionIdxs: []
-            }); pidx++;
+            });
+            pidx++;
             this.deduct({
                 deductionIdx: ".Emp",
                 replaceValues: [],
                 conditionIdxs: [1, 0]
-            }); pidx++;
+            });
+            pidx++;
             const ret = this.addMacro("e" + idx, from);
             this.propositions = oldP;
             return ret;
-        } catch (e) {
+        }
+        catch (e) {
             this.propositions = oldP;
             throw e;
         }
     }
-    metaConditionUniversalTheorem(idx: string, from: string) {
+    metaConditionUniversalTheorem(idx, from) {
         return this.generateRule(() => this.deferTransform("v", idx, from, () => this.metaConditionUniversalTheoremChecked(idx, from)));
     }
-    private metaConditionUniversalTheoremChecked(idx: string, from: string) {
+    metaConditionUniversalTheoremChecked(idx, from) {
         // mp
-        if (this.deductions["v" + idx]) return "v" + idx;
+        if (this.deductions["v" + idx])
+            return "v" + idx;
         const num = idx.match(/^(v*)/)?.[1]?.length;
         if (num >= 0 && this.generateNatLiteralOp(idx.slice(num), 1 + num)) {
             return "v" + idx;
@@ -1607,11 +1846,16 @@ export class FormalSystem {
         // macro
         const offsetTable = [];
         const offsetCondTable = [];
-        const generate = (condMode: boolean, idx?: number) => {
+        const generate = (condMode, idx) => {
             this.evaluation.enter();
-            try { return generateChecked(condMode, idx); } finally { this.evaluation.leave(); }
+            try {
+                return generateChecked(condMode, idx);
+            }
+            finally {
+                this.evaluation.leave();
+            }
         };
-        const generateChecked = (condMode: boolean, idx?: number) => {
+        const generateChecked = (condMode, idx) => {
             idx ??= steps.length - 1 + d.conditions.length;
             const step = steps[idx - d.conditions.length];
             const sdidx = step?.deductionIdx;
@@ -1623,7 +1867,8 @@ export class FormalSystem {
             });
             if (!condMode) {
                 // avoid repeated deductions on the same prop (here reaching hyps are not possible)
-                if (isFinite(offsetTable[idx])) return offsetTable[idx];
+                if (isFinite(offsetTable[idx]))
+                    return offsetTable[idx];
                 // mp, axiom or macros
                 offsetTable[idx] = this.deduct({
                     deductionIdx: sdidx, replaceValues: stepReplaceValues,
@@ -1632,14 +1877,16 @@ export class FormalSystem {
                 return offsetTable[idx];
             }
             // avoid repeated deductions on the same prop (here includes hyps)
-            if (isFinite(offsetCondTable[idx])) return offsetCondTable[idx];
-            if (!sd) throw TR("无法生成中间步骤推理规则：") + sdidx;
+            if (isFinite(offsetCondTable[idx]))
+                return offsetCondTable[idx];
+            if (!sd)
+                throw TR("无法生成中间步骤推理规则：") + sdidx;
             return offsetCondTable[idx] = this.deduct({
                 deductionIdx: this.metaConditionUniversalTheorem(sdidx, ""),
                 replaceValues: sd.conditions.length ? stepReplaceValues : [s, ...stepReplaceValues],
                 conditionIdxs: step.conditionIdxs.map(id => generate(true, id >= 0 ? id : idx + id))
             });
-        }
+        };
         const oldP = this.propositions;
         try {
             this.removePropositions();
@@ -1651,18 +1898,21 @@ export class FormalSystem {
             const ret = this.addMacro("v" + idx, from);
             this.propositions = oldP;
             return ret;
-        } catch (e) {
+        }
+        catch (e) {
             this.propositions = oldP;
             throw e;
         }
     }
-    metaUniversalTheorem(idx: string, from: string) {
+    metaUniversalTheorem(idx, from) {
         return this.generateRule(() => this.deferTransform("u", idx, from, () => this.metaUniversalTheoremChecked(idx, from)));
     }
-    private metaUniversalTheoremChecked(idx: string, from: string) {
-        if (this.deductions["u" + idx]) return "u" + idx;
+    metaUniversalTheoremChecked(idx, from) {
+        if (this.deductions["u" + idx])
+            return "u" + idx;
         const d = this.generateDeduction(idx);
-        if (!d) throw TR("条件中的推理规则不存在");
+        if (!d)
+            throw TR("条件中的推理规则不存在");
         if (!d.conditions.length) {
             this.metaConditionUniversalTheorem(idx, from);
             this.deductions["u" + idx] = this.deductions["v" + idx];
@@ -1680,12 +1930,17 @@ export class FormalSystem {
         const offsetTable = [];
         const offsetCondTable = [];
         // find wrappers (e.g. #nf #vnf ..) for replvars in condition
-        const replvarTable: ReplvarMatchTable = {};
-        const generate = (condMode: boolean, idx?: number) => {
+        const replvarTable = {};
+        const generate = (condMode, idx) => {
             this.evaluation.enter();
-            try { return generateChecked(condMode, idx); } finally { this.evaluation.leave(); }
+            try {
+                return generateChecked(condMode, idx);
+            }
+            finally {
+                this.evaluation.leave();
+            }
         };
-        const generateChecked = (condMode: boolean, idx?: number) => {
+        const generateChecked = (condMode, idx) => {
             idx ??= steps.length - 1 + d.conditions.length;
             const step = steps[idx - d.conditions.length];
             // step may not exists, e.g. hyp
@@ -1698,7 +1953,8 @@ export class FormalSystem {
             const sd = this.generateDeduction(sdidx);
             if (!condMode) {
                 // avoid repeated deductions on the same prop (here reaching hyps are not possible)
-                if (isFinite(offsetTable[idx])) return offsetTable[idx];
+                if (isFinite(offsetTable[idx]))
+                    return offsetTable[idx];
                 // mp, axiom or macros
                 offsetTable[idx] = this.deduct({
                     deductionIdx: sdidx, replaceValues: stepReplaceValues,
@@ -1707,14 +1963,16 @@ export class FormalSystem {
                 return offsetTable[idx];
             }
             // avoid repeated deductions on the same prop (here includes hyps)
-            if (isFinite(offsetCondTable[idx])) return offsetCondTable[idx];
-            if (!sd) throw TR("无法生成中间步骤推理规则：") + sdidx;
+            if (isFinite(offsetCondTable[idx]))
+                return offsetCondTable[idx];
+            if (!sd)
+                throw TR("无法生成中间步骤推理规则：") + sdidx;
             return offsetCondTable[idx] = this.deduct({
                 deductionIdx: this.metaConditionUniversalTheorem(sdidx, "元规则生成*"),
                 replaceValues: sd.conditions.length ? stepReplaceValues : [s, ...stepReplaceValues],
                 conditionIdxs: step.conditionIdxs.map(id => generate(true, id >= 0 ? id : idx + id))
             });
-        }
+        };
         const oldP = this.propositions;
         const fastrules = this.fastmetarules;
         this.fastmetarules += "<";
@@ -1723,11 +1981,13 @@ export class FormalSystem {
             d.conditions.forEach((c, id) => {
                 const newHyp = { type: "fn", name: "#nf", nodes: [c, s] };
                 this.addHypothese(newHyp);
-                try { assert.match(this.propositions[id].value, c, /^\$/, false, replvarTable, {}, null, []); } catch (e) {
+                try {
+                    assert.match(this.propositions[id].value, c, /^\$/, false, replvarTable, {}, null, []);
+                }
+                catch (e) {
                     throw TR(`向`) + TR(`第${id + 1}个`) + TR(`条件添加不自由断言时出现不一致：`) + e;
                 }
             });
-
             d.conditions.forEach((c, id) => {
                 // const p0 = this.deduct({ deductionIdx: "a6", replaceValues: [this.propositions[id].value, s], conditionIdxs: [] });
                 const p1 = this.deduct({ deductionIdx: "<a6", conditionIdxs: [id], replaceValues: [s] });
@@ -1739,84 +1999,104 @@ export class FormalSystem {
             this.propositions = oldP;
             this.fastmetarules = fastrules;
             return ret;
-        } catch (e) {
+        }
+        catch (e) {
             this.propositions = oldP;
             this.fastmetarules = fastrules;
             throw e;
         }
     }
-    metaNewConstant(replaceValues: AST[], from: string) {
+    metaNewConstant(replaceValues, from) {
         return this.evaluate(() => this.metaNewConstantChecked(replaceValues, from));
     }
-    private metaNewConstantChecked(replaceValues: AST[], from: string) {
+    metaNewConstantChecked(replaceValues, from) {
         this.invalidateGenerated();
         const [constAst, varAst, exprAst] = replaceValues;
-        if (constAst.type !== "replvar") throw TR("$$0只能为纯变量名");
-        if (constAst.name.match(/[A-Z]/)) throw TR(`自定义符号中不能有大写字母`);
-        if (constAst.name.startsWith("$")) throw TR("以$开头的变量名称被系统保留");
-        if (constAst.name.startsWith("#")) throw TR("以#开头的变量名称被系统保留");
+        if (constAst.type !== "replvar")
+            throw TR("$$0只能为纯变量名");
+        if (constAst.name.match(/[A-Z]/))
+            throw TR(`自定义符号中不能有大写字母`);
+        if (constAst.name.startsWith("$"))
+            throw TR("以$开头的变量名称被系统保留");
+        if (constAst.name.startsWith("#"))
+            throw TR("以#开头的变量名称被系统保留");
         const constCheckRes = this.isNameCanBeNewConst(constAst.name);
-        if (constCheckRes !== true) throw TR("匹配条件##newconst($$0)时：") + constCheckRes;
-        if (this.fns.has(constAst.name)) throw TR("匹配条件##newconst($$0)时：$$0已有定义");
+        if (constCheckRes !== true)
+            throw TR("匹配条件##newconst($$0)时：") + constCheckRes;
+        if (this.fns.has(constAst.name))
+            throw TR("匹配条件##newconst($$0)时：$$0已有定义");
         const deduction = astmgr.clone(this.metaRules["c"].value.nodes[1].nodes[0].nodes[0]);
         const replTable = {
             "$$0": constAst,
             "$$1": varAst,
             "$$2": exprAst
-        }
+        };
         astmgr.replaceByMatchTable(deduction, replTable);
-        if (assert.nf(constAst.name, exprAst) !== 1) throw TR("检测到可能的循环定义");
+        if (assert.nf(constAst.name, exprAst) !== 1)
+            throw TR("检测到可能的循环定义");
         const R = astmgr.clone(exprAst);
         astmgr.replace(R, varAst, constAst);
-        const freeVars = new Set<string>;
+        const freeVars = new Set;
         assert.getFreeVars(exprAst, freeVars);
         if (Array.from(freeVars).find(e => e !== varAst.name && !assert.isConst(e))) {
             throw TR("表达式不能有自由变量");
         }
-        if (assert.nf(constAst.name, R) !== -1) throw TR("定义的常量没在结论中出现");
+        if (assert.nf(constAst.name, R) !== -1)
+            throw TR("定义的常量没在结论中出现");
         astmgr.assign(deduction.nodes[1].nodes[0].nodes[1], R);
-        let d: string;
+        let d;
         try {
             this.consts.add(constAst.name);
             d = this.addDeduction("dc" + constAst.name, deduction, from);
-            if (this.deductions[d].replaceNames.length) throw TR("不能包含$开头的替代项");
-        } catch (e) {
-            if (d) delete this.deductions[d];
+            if (this.deductions[d].replaceNames.length)
+                throw TR("不能包含$开头的替代项");
+        }
+        catch (e) {
+            if (d)
+                delete this.deductions[d];
             this.consts.delete(constAst.name);
             throw e;
         }
         return d;
     }
-    metaNewFunction(replaceValues: [AST, AST, AST, AST[]], from: string) {
+    metaNewFunction(replaceValues, from) {
         return this.evaluate(() => this.metaNewFunctionChecked(replaceValues, from));
     }
-    private metaNewFunctionChecked(replaceValues: [AST, AST, AST, AST[]], from: string) {
+    metaNewFunctionChecked(replaceValues, from) {
         this.invalidateGenerated();
         const [fnAst, varAst, exprAst, paramAsts] = replaceValues;
-        if (!paramAsts.length) throw null;
-        if (fnAst.type !== "replvar") throw TR("$$0只能为纯变量名");
-        if (fnAst.name.match(/[A-Z]/)) throw TR(`自定义符号中不能有大写字母`);
-        if (fnAst.name.startsWith("#")) throw TR("以#开头的函数被系统保留");
-        if (fnAst.name.startsWith("$")) throw TR("以$开头的函数被系统保留");
+        if (!paramAsts.length)
+            throw null;
+        if (fnAst.type !== "replvar")
+            throw TR("$$0只能为纯变量名");
+        if (fnAst.name.match(/[A-Z]/))
+            throw TR(`自定义符号中不能有大写字母`);
+        if (fnAst.name.startsWith("#"))
+            throw TR("以#开头的函数被系统保留");
+        if (fnAst.name.startsWith("$"))
+            throw TR("以$开头的函数被系统保留");
         const fnCheckRes = this.fns.has(fnAst.name) || this.verbs.has(fnAst.name);
-        if (fnCheckRes) throw TR(`匹配条件##newfn($$0)时：$$0已有定义`);
+        if (fnCheckRes)
+            throw TR(`匹配条件##newfn($$0)时：$$0已有定义`);
         const deduction = astmgr.clone(this.metaRules["f"].value.nodes[1].nodes[0].nodes[0]);
         const replTable = {
             "$$0": fnAst,
             "$$2": varAst,
             "$$3": exprAst
-        }
-        const circularDetect = (ast: AST) => {
-            if (ast.type === "fn" && ast.name === fnAst.name && ast.nodes?.length === paramAsts.length) return true;
+        };
+        const circularDetect = (ast) => {
+            if (ast.type === "fn" && ast.name === fnAst.name && ast.nodes?.length === paramAsts.length)
+                return true;
             for (let i = 0; i < ast.nodes?.length; i++) {
-                if (circularDetect(ast.nodes[i])) return true;
+                if (circularDetect(ast.nodes[i]))
+                    return true;
             }
             return false;
-        }
-        if (circularDetect(exprAst)) throw TR("检测到可能的循环定义");
-        const wrapVs = (ast: AST) => {
-
-            const freeVars = new Set<string>;
+        };
+        if (circularDetect(exprAst))
+            throw TR("检测到可能的循环定义");
+        const wrapVs = (ast) => {
+            const freeVars = new Set;
             assert.getFreeVars(exprAst, freeVars);
             if (Array.from(freeVars).find(e => e !== varAst.name && !paramAsts.find(p => p.name === e) && !assert.isConst(e))) {
                 throw TR("表达式不能有自由变量");
@@ -1825,8 +2105,10 @@ export class FormalSystem {
             let first = true;
             for (const p of paramAsts) {
                 const n = p.name;
-                if (p.type !== "replvar") throw TR("函数的参数必须是变量");
-                if (assert.isConst(n)) throw TR("函数的参数不能是常量");
+                if (p.type !== "replvar")
+                    throw TR("函数的参数必须是变量");
+                if (assert.isConst(n))
+                    throw TR("函数的参数不能是常量");
                 if (first) {
                     astmgr.assign(ast.nodes[0], p);
                     first = false;
@@ -1834,61 +2116,85 @@ export class FormalSystem {
                 }
                 astmgr.assign(ast, { type: "sym", name: "V", nodes: [p, ast] });
             }
-        }
+        };
         astmgr.replaceByMatchTable(deduction, replTable);
         const R = astmgr.clone(exprAst);
-        if (assert.nf(varAst.name, R) !== -1) throw TR("定义的函数表达式没在结论中出现");
+        if (assert.nf(varAst.name, R) !== -1)
+            throw TR("定义的函数表达式没在结论中出现");
         astmgr.replace(R, varAst, { type: "fn", name: fnAst.name, nodes: paramAsts });
         astmgr.assign(deduction.nodes[1].nodes[0].nodes[1].nodes[1], R);
         wrapVs(deduction.nodes[1].nodes[0].nodes[0]);
         wrapVs(deduction.nodes[1].nodes[0].nodes[1]);
-        let d: string;
+        let d;
         try {
-
             this.fns.add(fnAst.name);
             this.isNameCanBeNewFnOrVerb();
             d = this.addDeduction("df" + fnAst.name, deduction, from);
-            if (this.deductions[d].replaceNames.length) throw TR("不能包含$开头的替代项");
-        } catch (e) {
-            if (d) delete this.deductions[d];
+            if (this.deductions[d].replaceNames.length)
+                throw TR("不能包含$开头的替代项");
+        }
+        catch (e) {
+            if (d)
+                delete this.deductions[d];
             this.fns.delete(fnAst.name);
             throw e;
         }
         return d;
     }
-    metaNewVerb(replaceValues: [AST, AST, AST[]], from: string) {
+    metaNewVerb(replaceValues, from) {
         return this.evaluate(() => this.metaNewVerbChecked(replaceValues, from));
     }
-    private metaNewVerbChecked(replaceValues: [AST, AST, AST[]], from: string) {
+    metaNewVerbChecked(replaceValues, from) {
         this.invalidateGenerated();
-        const [fnAst, exprAst, paramAsts] = replaceValues;
-        if (!paramAsts.length) throw null;
-        if (fnAst.type !== "replvar") throw TR("$$0只能为纯变量名");
-        if (fnAst.name.match(/[A-Z]/)) throw TR(`自定义符号中不能有大写字母`);
-        if (fnAst.name.startsWith("#")) throw TR("以#开头的函数被系统保留");
-        if (fnAst.name.startsWith("$")) throw TR("以$开头的函数被系统保留");
+        const [fnAst, inputExprAst, paramAsts] = replaceValues;
+        if (!paramAsts.length)
+            throw null;
+        if (fnAst.type !== "replvar")
+            throw TR("$$0只能为纯变量名");
+        if (fnAst.name.match(/[A-Z]/))
+            throw TR(`自定义符号中不能有大写字母`);
+        if (fnAst.name.startsWith("#"))
+            throw TR("以#开头的函数被系统保留");
+        if (fnAst.name.startsWith("$"))
+            throw TR("以$开头的函数被系统保留");
         const fnCheckRes = this.fns.has(fnAst.name) || this.verbs.has(fnAst.name);
-        if (fnCheckRes) throw TR(`匹配条件##newfn($$0)时：$$0已有定义`);
+        if (fnCheckRes)
+            throw TR(`匹配条件##newfn($$0)时：$$0已有定义`);
+        const exprAst = astmgr.clone(inputExprAst);
+        assert.checkGrammer(exprAst, "p");
+        assert.expand(exprAst, false);
+        // A predicate definition must not depend on an undeclared parameter.
+        // Otherwise generalizing that hidden variable changes the definition.
+        const freeVars = new Set;
+        assert.getFreeVars(exprAst, freeVars);
+        if (Array.from(freeVars).some(v => !paramAsts.some(p => p.name === v) && !assert.isConst(v))) {
+            throw TR("表达式不能有自由变量");
+        }
         const deduction = astmgr.clone(this.metaRules["prd"].value.nodes[1].nodes[0].nodes[0]);
         const replTable = {
             "$$0": fnAst,
             "$$2": exprAst
-        }
-        const circularDetect = (ast: AST) => {
-            if (ast.type === "fn" && ast.name === fnAst.name && ast.nodes?.length === paramAsts.length) return true;
+        };
+        const circularDetect = (ast) => {
+            if (ast.type === "fn" && ast.name === fnAst.name && ast.nodes?.length === paramAsts.length)
+                return true;
             for (let i = 0; i < ast.nodes?.length; i++) {
-                if (circularDetect(ast.nodes[i])) return true;
+                if (circularDetect(ast.nodes[i]))
+                    return true;
             }
             return false;
-        }
-        if (circularDetect(exprAst)) throw TR("检测到可能的循环定义");
-        const wrapVs = (ast: AST) => {
+        };
+        if (circularDetect(exprAst))
+            throw TR("检测到可能的循环定义");
+        const wrapVs = (ast) => {
             console.assert(ast.name === "V");
             let first = true;
             for (const p of paramAsts) {
                 const n = p.name;
-                if (p.type !== "replvar") throw TR("函数的参数必须是变量");
-                if (assert.isConst(n)) throw TR("函数的参数不能是常量");
+                if (p.type !== "replvar")
+                    throw TR("函数的参数必须是变量");
+                if (assert.isConst(n))
+                    throw TR("函数的参数不能是常量");
                 if (first) {
                     astmgr.assign(ast.nodes[0], p);
                     first = false;
@@ -1896,25 +2202,27 @@ export class FormalSystem {
                 }
                 astmgr.assign(ast, { type: "sym", name: "V", nodes: [p, ast] });
             }
-        }
+        };
         astmgr.replaceByMatchTable(deduction, replTable);
         astmgr.assign(deduction.nodes[1].nodes[0].nodes[1].nodes[0], { type: "fn", name: fnAst.name, nodes: paramAsts });
         wrapVs(deduction.nodes[1].nodes[0]);
-
-        let d: string;
+        let d;
         try {
             this.verbs.add(fnAst.name);
             this.isNameCanBeNewFnOrVerb();
             d = this.addDeduction("dv" + fnAst.name, deduction, from);
-            if (this.deductions[d].replaceNames.length) throw TR("不能包含$开头的替代项");
-        } catch (e) {
-            if (d) delete this.deductions[d];
+            if (this.deductions[d].replaceNames.length)
+                throw TR("不能包含$开头的替代项");
+        }
+        catch (e) {
+            if (d)
+                delete this.deductions[d];
             this.verbs.delete(fnAst.name);
             throw e;
         }
         return d;
     }
-    _replaceFnName(ast: AST, src: string, dst: string) {
+    _replaceFnName(ast, src, dst) {
         if (ast.type === "fn" && ast.name === src) {
             ast.name = dst;
             return;
@@ -1925,12 +2233,13 @@ export class FormalSystem {
             }
         }
     }
-    metaConditionTheorem(idx: string, from: string) {
+    metaConditionTheorem(idx, from) {
         return this.generateRule(() => this.deferTransform("c", idx, from, () => this.metaConditionTheoremChecked(idx, from)));
     }
-    private metaConditionTheoremChecked(idx: string, from: string) {
+    metaConditionTheoremChecked(idx, from) {
         // mp
-        if (this.deductions["c" + idx]) return "c" + idx;
+        if (this.deductions["c" + idx])
+            return "c" + idx;
         const d = this.generateDeduction(idx);
         const s = this._findNewReplName(idx);
         const fastrule = this.fastmetarules;
@@ -1948,7 +2257,8 @@ export class FormalSystem {
                 this.propositions = oldP;
                 this.fastmetarules = fastrule;
                 return ret;
-            } catch (e) {
+            }
+            catch (e) {
                 this.propositions = oldP;
                 this.fastmetarules = fastrule;
                 throw e;
@@ -1958,18 +2268,24 @@ export class FormalSystem {
         const offsetTable = [];
         const offsetCondTable = [];
         const steps = this.getProofSteps(d);
-        const generate = (condMode: boolean, idx?: number) => {
+        const generate = (condMode, idx) => {
             this.evaluation.enter();
-            try { return generateChecked(condMode, idx); } finally { this.evaluation.leave(); }
+            try {
+                return generateChecked(condMode, idx);
+            }
+            finally {
+                this.evaluation.leave();
+            }
         };
-        const generateChecked = (condMode: boolean, idx?: number) => {
+        const generateChecked = (condMode, idx) => {
             idx ??= steps.length - 1 + d.conditions.length;
             const step = steps[idx - d.conditions.length];
             const sdidx = step?.deductionIdx;
             const sd = this.generateDeduction(sdidx);
             if (!condMode) {
                 // avoid repeated deductions on the same prop (here reaching hyps are not possible)
-                if (isFinite(offsetTable[idx])) return offsetTable[idx];
+                if (isFinite(offsetTable[idx]))
+                    return offsetTable[idx];
                 // mp, axiom or macros
                 offsetTable[idx] = this.deduct({
                     deductionIdx: sdidx, replaceValues: step.replaceValues,
@@ -1978,7 +2294,8 @@ export class FormalSystem {
                 return offsetTable[idx];
             }
             // avoid repeated deductions on the same prop (here includes hyps)
-            if (isFinite(offsetCondTable[idx])) return offsetCondTable[idx];
+            if (isFinite(offsetCondTable[idx]))
+                return offsetCondTable[idx];
             if (!sd.conditions.length) {
                 const p0 = generate(false, idx);
                 return offsetCondTable[idx] = this.deduct({
@@ -1991,7 +2308,7 @@ export class FormalSystem {
                 deductionIdx: "c" + sdidx, replaceValues: step.replaceValues,
                 conditionIdxs: step.conditionIdxs.map(id => generate(true, id >= 0 ? id : idx + id))
             });
-        }
+        };
         const oldP = this.propositions;
         try {
             this.removePropositions();
@@ -2004,29 +2321,35 @@ export class FormalSystem {
             this.propositions = oldP;
             this.fastmetarules = fastrule;
             return ret;
-        } catch (e) {
+        }
+        catch (e) {
             this.propositions = oldP;
             this.fastmetarules = fastrule;
             throw e;
         }
     }
-    metaDeductTheorem(idx: string, from: string) {
+    metaDeductTheorem(idx, from) {
         return this.generateRule(() => this.deferTransform(">", idx, from, () => this.metaDeductTheoremChecked(idx, from)));
     }
-    private metaDeductTheoremChecked(idx: string, from: string) {
-        if (idx[0] === "<") { this.generateDeduction(idx.slice(1)); return idx.slice(1); }
-        if (this.deductions[">" + idx]) return ">" + idx;
+    metaDeductTheoremChecked(idx, from) {
+        if (idx[0] === "<") {
+            this.generateDeduction(idx.slice(1));
+            return idx.slice(1);
+        }
+        if (this.deductions[">" + idx])
+            return ">" + idx;
         const d = this.generateDeduction(idx);
         const fastrule = this.fastmetarules;
         // mp, axiom, |- A : error
         if (!d.conditions.length) {
             throw TR("推理规则不包含假设，无法与条件匹配");
         }
-        if (idx === "mp") throw TR("元推理结论 >mp 为 (($0 > $1) ⊢ ($0 > $1))，假设与结论相同");
+        if (idx === "mp")
+            throw TR("元推理结论 >mp 为 (($0 > $1) ⊢ ($0 > $1))，假设与结论相同");
         // ...A, B |- C
         const offsetTable = [];
         const offsetCondTable = [];
-        let s: AST; // condAst
+        let s; // condAst
         const steps = this.getProofSteps(d);
         const dependsOnDischarged = d.conditions.map((_, i) => i === d.conditions.length - 1);
         for (const [i, step] of steps.entries()) {
@@ -2034,26 +2357,33 @@ export class FormalSystem {
             const current = d.conditions.length + i;
             dependsOnDischarged[current] = step.conditionIdxs.some(id => dependsOnDischarged[id >= 0 ? id : current + id]);
         }
-        const generate = (condMode: boolean, idx?: number) => {
+        const generate = (condMode, idx) => {
             this.evaluation.enter();
-            try { return generateChecked(condMode, idx); } finally { this.evaluation.leave(); }
+            try {
+                return generateChecked(condMode, idx);
+            }
+            finally {
+                this.evaluation.leave();
+            }
         };
-        const generateChecked = (condMode: boolean, idx?: number) => {
+        const generateChecked = (condMode, idx) => {
             idx ??= steps.length - 1 + d.conditions.length;
             const step = steps[idx - d.conditions.length];
             const sdidx = step?.deductionIdx;
             const sd = this.generateDeduction(sdidx);
             if (!condMode) {
-                if (dependsOnDischarged[idx]) return -1;
+                if (dependsOnDischarged[idx])
+                    return -1;
                 // avoid repeated deductions on the same prop
-                if (isFinite(offsetTable[idx])) return offsetTable[idx];
+                if (isFinite(offsetTable[idx]))
+                    return offsetTable[idx];
                 // here if reaching hyp B, roll back
                 if (!step) {
                     return -1;
                 }
                 // Dependency analysis above avoids speculative deductions and
                 // quadratic snapshots of the growing proposition list.
-                const condIdxs: number[] = [];
+                const condIdxs = [];
                 for (const id of step.conditionIdxs) {
                     const n = generate(false, id >= 0 ? id : idx + id);
                     condIdxs.push(n);
@@ -2065,7 +2395,8 @@ export class FormalSystem {
                 return offsetTable[idx];
             }
             // avoid repeated deductions on the same prop (here includes hyps)
-            if (isFinite(offsetCondTable[idx])) return offsetCondTable[idx];
+            if (isFinite(offsetCondTable[idx]))
+                return offsetCondTable[idx];
             // B: B>B
             if (idx === d.conditions.length - 1) {
                 return offsetCondTable[idx] = this.deduct({ deductionIdx: ".i", conditionIdxs: [], replaceValues: [s] });
@@ -2083,7 +2414,7 @@ export class FormalSystem {
                 deductionIdx: "c" + sdidx, replaceValues: step.replaceValues,
                 conditionIdxs: step.conditionIdxs.map(id => generate(true, id >= 0 ? id : idx + id))
             });
-        }
+        };
         const oldP = this.propositions;
         try {
             this.fastmetarules += "<";
@@ -2092,7 +2423,8 @@ export class FormalSystem {
                 if (id !== d.conditions.length - 1) {
                     this.addHypothese(c);
                     offsetTable.push(id);
-                } else {
+                }
+                else {
                     s = c;
                 }
             });
@@ -2101,24 +2433,30 @@ export class FormalSystem {
             this.propositions = oldP;
             this.fastmetarules = fastrule;
             return ret;
-        } catch (e) {
+        }
+        catch (e) {
             this.fastmetarules = fastrule;
             this.propositions = oldP;
             throw e;
         }
     }
-    metaInvDeductTheorem(idx: string, from: string) {
+    metaInvDeductTheorem(idx, from) {
         return this.generateRule(() => this.deferTransform("<", idx, from, () => this.metaInvDeductTheoremChecked(idx, from)));
     }
-    private metaInvDeductTheoremChecked(idx: string, from: string) {
+    metaInvDeductTheoremChecked(idx, from) {
         // >a => a
-        if (idx[0] === ">") { this.generateDeduction(idx.slice(1)); return idx.slice(1); }
+        if (idx[0] === ">") {
+            this.generateDeduction(idx.slice(1));
+            return idx.slice(1);
+        }
         // a => <a
-        if (this.deductions["<" + idx]) return "<" + idx;
+        if (this.deductions["<" + idx])
+            return "<" + idx;
         const d = this.generateDeduction(idx);
         const oldP = this.propositions;
         const conclusion = d.conclusion;
-        if (conclusion.type !== "sym" || conclusion.name !== ">") throw TR("条件推理规则(...$$0 ⊢ ($$1 > $$2))匹配失败");
+        if (conclusion.type !== "sym" || conclusion.name !== ">")
+            throw TR("条件推理规则(...$$0 ⊢ ($$1 > $$2))匹配失败");
         const [ss1, ss2] = conclusion.nodes;
         try {
             this.removePropositions();
@@ -2132,15 +2470,16 @@ export class FormalSystem {
             const ret = this.addMacro("<" + idx, from);
             this.propositions = oldP;
             return ret;
-        } catch (e) {
+        }
+        catch (e) {
             this.propositions = oldP;
             throw e;
         }
     }
-    metaCompleteTheorem(ast: AST, name: string, from: string) {
+    metaCompleteTheorem(ast, name, from) {
         return this.evaluate(() => this.metaCompleteTheoremChecked(ast, name, from));
     }
-    private metaCompleteTheoremChecked(ast: AST, name: string, from: string) {
+    metaCompleteTheoremChecked(ast, name, from) {
         const proof = new Proof(this);
         const p = this.propositions;
         try {
@@ -2148,27 +2487,30 @@ export class FormalSystem {
             proof.prove(ast);
             this.addMacro(name, from);
             this.propositions = p;
-        } catch (e) {
+        }
+        catch (e) {
             this.propositions = p;
             throw e;
         }
         return name;
     }
-    metaCombineTheorem(idx1s: string[], idx2: string, from: string) {
+    metaCombineTheorem(idx1s, idx2, from) {
         return this.generateRule(() => this.metaCombineTheoremChecked(idx1s, idx2, from));
     }
-    private metaCombineTheoremChecked(idx1s: string[], idx2: string, from: string) {
+    metaCombineTheoremChecked(idx1s, idx2, from) {
         const name = ":" + idx1s.join(":") + "," + idx2;
-        if (this.deductions[name]) return name;
+        if (this.deductions[name])
+            return name;
         const d2 = this.generateDeduction(idx2);
-        if (d2.conditions.length < idx1s.length) throw TR("匹配条件推理规则($$1b, ...$$2 ⊢ $$3)失败");
-        while (d2.conditions.length > idx1s.length) idx1s.push("#");
+        if (d2.conditions.length < idx1s.length)
+            throw TR("匹配条件推理规则($$1b, ...$$2 ⊢ $$3)失败");
+        while (d2.conditions.length > idx1s.length)
+            idx1s.push("#");
         const d1s = idx1s.map(e => e === "#" ? null : this.generateDeduction(e));
-
         const oldP = this.propositions;
-        const cloneAndRename = (ast: AST, postfix: string) => {
+        const cloneAndRename = (ast, postfix) => {
             const R = astmgr.clone(ast);
-            const rename = (a: AST) => {
+            const rename = (a) => {
                 if (a.type === "replvar" && a.name.startsWith("$")) {
                     a.name = a.name + postfix;
                 }
@@ -2177,27 +2519,28 @@ export class FormalSystem {
                         rename(n);
                     }
                 }
-            }
+            };
             return rename(R), R;
-        }
+        };
         // rename replvars in d1s and d2
         const d1conds = d1s.map((d, i) => {
-            if (!d) return null;
+            if (!d)
+                return null;
             return d.conditions.map(c => cloneAndRename(c, String(i + 1)));
         });
         const d1concs = d1s.map((d, i) => {
-            if (!d) return null;
+            if (!d)
+                return null;
             return cloneAndRename(d.conclusion, "" + String(i + 1));
         });
         const d2cond = d2.conditions.map(e => cloneAndRename(e, "0"));
-
         const d1replaceNames = d1s.map((d, i) => d ? d.replaceNames.map(dr => ({ type: "replvar", name: dr + String(i + 1) })) : []);
         const d2replaceNames = d2.replaceNames.map(dr => ({ type: "replvar", name: dr + "0" }));
-
         // generate and solve constrains
-        const constrains: [AST, AST, boolean][] = [];
+        const constrains = [];
         for (let i = 0; i < d1s.length; i++) {
-            if (!d1concs[i]) continue;
+            if (!d1concs[i])
+                continue;
             constrains.push([d1concs[i], d2cond[i], false]);
         }
         const solver = new ConstrainSolver();
@@ -2206,59 +2549,58 @@ export class FormalSystem {
         // solver.dbg(mt, constrains, assertions);
         const nfTable = solver.addAssertions(mt, assertions);
         // use match table to replace all iteratively (include itself, nftable and dconds/dconcs)
-        const finished = new Set<string>;
+        const finished = new Set;
         for (const key in mt) {
             const v = mt[key];
             const k = { type: "replvar", name: key };
             finished.add(key);
-            const RP = (ast: AST) => {
+            const RP = (ast) => {
                 astmgr.replace(ast, k, v);
-            }
+            };
             for (const key2 in mt) {
-                if (finished.has(key2)) continue;
+                if (finished.has(key2))
+                    continue;
                 RP(mt[key2]);
             }
             for (const key2 in nfTable) {
                 RP(nfTable[key2][0]);
             }
-
             d1conds.forEach(conds => {
-                if (!conds) return;
+                if (!conds)
+                    return;
                 conds.forEach(c => RP(c));
             });
             d2cond.forEach(c => RP(c));
-
             d1replaceNames.forEach(c => c.forEach(sc => RP(sc)));
-
             d2replaceNames.forEach(c => RP(c));
         }
         // add nf fn from match table
         for (const key2 in nfTable) {
             const k = { type: "replvar", name: key2 };
-            const RP = (ast: AST) => {
+            const RP = (ast) => {
                 astmgr.replace(ast, k, nfTable[key2][0]);
-            }
+            };
             d1conds.forEach(conds => {
-                if (!conds) return;
+                if (!conds)
+                    return;
                 conds.forEach(c => RP(c));
             });
             d2cond.forEach(c => RP(c));
-
             d1replaceNames.forEach(c => c.forEach(sc => RP(sc)));
-
             d2replaceNames.forEach(c => RP(c));
         }
-
         try {
             this.removePropositions();
             const hyps = d1conds.map((c, idx) => c ? c.map(c => this.addHypothese(c)) : [this.addHypothese(d2cond[idx])]);
             const pcs = [];
             for (let i = 0; i < d1conds.length; i++) {
-                if (idx1s[i] === "#") pcs.push(hyps[i][0]);
-                else pcs.push(this.deduct({
-                    deductionIdx: idx1s[i], conditionIdxs: hyps[i],
-                    replaceValues: d1replaceNames[i]
-                }));
+                if (idx1s[i] === "#")
+                    pcs.push(hyps[i][0]);
+                else
+                    pcs.push(this.deduct({
+                        deductionIdx: idx1s[i], conditionIdxs: hyps[i],
+                        replaceValues: d1replaceNames[i]
+                    }));
             }
             this.deduct({
                 deductionIdx: idx2, conditionIdxs: pcs,
@@ -2267,46 +2609,53 @@ export class FormalSystem {
             const ret = this.addMacro(name, from);
             this.propositions = oldP;
             return ret;
-        } catch (e) {
+        }
+        catch (e) {
             this.propositions = oldP;
             throw e;
         }
     }
-    metaIffTheorem(idx: string, replaceValues: AST[], name: string, from: string, allowIFFT_RP: boolean) {
+    metaIffTheorem(idx, replaceValues, name, from, allowIFFT_RP) {
         return this.evaluate(() => this.metaIffTheoremChecked(idx, replaceValues, name, from, allowIFFT_RP));
     }
-    private metaIffTheoremChecked(idx: string, replaceValues: AST[], name: string, from: string, allowIFFT_RP: boolean) {
+    metaIffTheoremChecked(idx, replaceValues, name, from, allowIFFT_RP) {
         const d = this.generateDeduction(idx);
-        if (!d) throw TR("推理规则不存在");
-        if (d.conditions?.length) throw TR("条件推理规则( ⊢ ($$0 <> $$1))匹配失败");
+        if (!d)
+            throw TR("推理规则不存在");
+        if (d.conditions?.length)
+            throw TR("条件推理规则( ⊢ ($$0 <> $$1))匹配失败");
         const conclusion = d.conclusion;
-        if (conclusion.type !== "sym" || conclusion.name !== "<>") throw TR("条件推理规则( ⊢ ($$0 <> $$1))匹配失败");
+        if (conclusion.type !== "sym" || conclusion.name !== "<>")
+            throw TR("条件推理规则( ⊢ ($$0 <> $$1))匹配失败");
         const [A, B] = conclusion.nodes;
         const [C, N] = replaceValues;
-        if (N.type !== "replvar") throw TR("匹配序号参数必须为非负整数");
+        if (N.type !== "replvar")
+            throw TR("匹配序号参数必须为非负整数");
         let nth = Number(N.name);
-        if (!isFinite(nth) || Math.floor(nth) !== nth || nth < 0) throw TR("匹配序号参数必须为非负整数");
+        if (!isFinite(nth) || Math.floor(nth) !== nth || nth < 0)
+            throw TR("匹配序号参数必须为非负整数");
         nth -= 1;
         const oldP = this.propositions;
         const R = astmgr.clone(C);
         assert.matchSubAndReplace(R, A, B, nth, /^\$/, false, 0, assert.getReplVarsType(R, {}, false));
-        let A_B: number;
+        let A_B;
         let replacedNth = 0;
         // generate a <> b or VxVyVz a<>b
-        const generate = (a: AST, b: AST, Vs: AST[] = []) => {
+        const generate = (a, b, Vs = []) => {
             const prefix = "".padEnd(Vs.length, "v");
             if (astmgr.equal(a, b)) {
                 // example: (~~a>~~b) <> (~~a > b), also count ~~a one time
                 try {
-                    const matched: ReplvarMatchTable = {};
+                    const matched = {};
                     assert.match(a, A, /^\$/, false, matched, {}, null, []);
                     replacedNth++;
-                } catch (e) { }
+                }
+                catch (e) { }
                 // a == b : a <> a
                 return this.deduct({ deductionIdx: prefix + ".<>i", conditionIdxs: [], replaceValues: [...Vs, a] });
             }
             try {
-                const matched: ReplvarMatchTable = {};
+                const matched = {};
                 assert.match(a, A, /^\$/, false, matched, {}, null, []);
                 replacedNth++;
                 if (nth === -1 || nth + 1 === replacedNth) {
@@ -2315,7 +2664,8 @@ export class FormalSystem {
                         replaceValues: [...Vs, ...d.replaceNames.map(str => matched[str])]
                     });
                 }
-            } catch (e) { }
+            }
+            catch (e) { }
             if (!a.nodes?.length || a.nodes?.length !== b.nodes?.length) {
                 throw TR("元推理函数中替换函数##rp执行失败");
             }
@@ -2360,16 +2710,18 @@ export class FormalSystem {
                     });
                 }
             }
-        }
+        };
         try {
             this.removePropositions();
             generate(C, R);
             const ret = this.addMacro(name, from);
             this.propositions = oldP;
             return ret;
-        } catch (e) {
+        }
+        catch (e) {
             this.propositions = oldP;
             throw e;
         }
     }
 }
+//# sourceMappingURL=formalsystem.js.map
