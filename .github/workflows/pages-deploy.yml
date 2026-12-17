@@ -1,10 +1,10 @@
-name: Deploy the combined site
+name: Deploy the site
 
 on:
   workflow_run:
-    workflows: [Publish both game versions]
+    workflows: [Publish the game]
     types: [completed]
-    branches: [main, feature/model-theory]
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -32,6 +32,6 @@ jobs:
         with:
           path: .
           include-hidden-files: true
-      - name: Publish the combined site
+      - name: Publish the site
         id: deployment
         uses: actions/deploy-pages@v5
