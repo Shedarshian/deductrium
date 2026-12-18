@@ -2,6 +2,7 @@ import { AssertionSystem } from "./assertion.js";
 import { ASTParser } from "./astparser.js";
 import { initFormalSystem } from "./initial.js";
 import { RuleParser } from "./metarule.js";
+import { TR } from "../lang.js";
 const astparser = new ASTParser;
 export class SavesParser {
     creative = false;
@@ -157,6 +158,11 @@ export class SavesParser {
         gui.updatePropositionList(true);
         gui.updateDeductionList();
         gui.updateMetaRuleList(true);
+        const folderProblems = gui.checkDeductionFolders();
+        if (folderProblems.length) {
+            console.warn("Inconsistent rule folders:", folderProblems);
+            gui.hintText.innerText = TR("推理规则文件夹的条目数不一致，列表可能显示错乱：") + folderProblems.join(", ");
+        }
     }
 }
 //# sourceMappingURL=savesparser.js.map

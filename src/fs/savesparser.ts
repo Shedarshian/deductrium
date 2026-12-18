@@ -4,6 +4,7 @@ import { Deduction, DeductionStep, FormalSystem, Proposition } from "./formalsys
 import { FSGui } from "./gui.js";
 import { initFormalSystem } from "./initial.js";
 import { RuleParser } from "./metarule.js";
+import { TR } from "../lang.js";
 type SerilizedDeductionStep = [string, number[], string[]];
 type SerilizedDeduction = [string, string, SerilizedDeductionStep[]] | [string, string, SerilizedDeductionStep[], string[]];
 type SerilizedProposition = [string, SerilizedDeductionStep];
@@ -162,6 +163,11 @@ export class SavesParser {
         gui.updatePropositionList(true);
         gui.updateDeductionList();
         gui.updateMetaRuleList(true);
+        const folderProblems = gui.checkDeductionFolders();
+        if (folderProblems.length) {
+            console.warn("Inconsistent rule folders:", folderProblems);
+            gui.hintText.innerText = TR("推理规则文件夹的条目数不一致，列表可能显示错乱：") + folderProblems.join(", ");
+        }
     }
 
 
