@@ -429,7 +429,7 @@ export function initFormalSystem(creative) {
         "dQ2R": ["$x@Q⊢Q2R($x)={a@Q|a<=$x&~a=$x}", "集合符号定义", null],
         "dR+": ["⊢VxVy(x@R>y@R>x+y={z@Q|EmEn(m@x&n@y&z=m+n)})", "集合符号定义", null],
         "dR-": ["⊢VxVy(x@R>y@R>x-y={z@Q|EmEn(m@x&n@Q\\y&z=m-n)})", "集合符号定义", null],
-        "dR*1": ["⊢VxVy(x@R>y@R>x>=0r>y>=0r>x*y={z@Q|~EmEn(m@Q\\x&n@Q\\y&z=m*n)})", "集合符号定义", null],
+        "dR*1": ["⊢VxVy(x@R>y@R>x>=0r>y>=0r>x*y={z@Q|(~0q<=z|EmEn(m@x&n@y&0q<=m&0q<=n&z=m*n))})", "集合符号定义", null],
         "dR*2": ["⊢VxVy(x@R>y@R>(x*y = 0r-(0r-x)*y & x*y = 0r-x*(0r-y)))", "集合符号定义", null],
         "dR/1": ["⊢Vx:Vy:(x@R>y@R>0q@x>y/x=y*{z@Q|(z<=0q|Em:(m@Q\\x&~m<=0q&z<=1q/m&~z=1q/m))})", "集合符号定义", null],
         "dR/2": ["⊢Vx:Vy:(x@R>y@R>~y=0r>x/(0r-y)=0r-x/y)", "集合符号定义", null],
