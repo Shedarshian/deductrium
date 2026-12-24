@@ -711,6 +711,23 @@ export class FSGui {
         n[1] = String(count(Number(n[1])));
         this.deductions[idx] = n.join("::");
     }
+    /** Folders whose recorded length runs past the folder that contains them or past the list. */
+    checkDeductionFolders() {
+        const problems: string[] = [];
+        const stack: { name: string, end: number }[] = [];
+        for (let i = 0; i < this.deductions.length; i++) {
+            while (stack.length && stack[stack.length - 1].end < i) stack.pop();
+            const d = this.deductions[i];
+            if (!d.startsWith("< f >")) continue;
+            const [fname, flength] = d.slice(5).split("::");
+            const end = i + Number(flength);
+            const parent = stack[stack.length - 1];
+            if (!(Number(flength) >= 0) || end >= this.deductions.length) problems.push(fname);
+            else if (parent && end > parent.end) problems.push(fname + " ⊄ " + parent.name);
+            stack.push({ name: fname, end });
+        }
+        return problems;
+    }
     removeDeductionFolderCount(name: string[]) {
         const scope = this.scanDeductionFolderScope(name);
         for (const s of Object.values(scope)) {
@@ -917,8 +934,13 @@ export class FSGui {
         const oldpos = this.deductions.indexOf(name);
         // delete
         if (oldpos !== -1) {
+            // Rewards add rules without a position. A rule the player already
+            // listed (possibly inside a folder) stays where it is.
+            if (!after) { this.updateDeductionList(); return; }
             if (after === name) return; // x=S(x), aborted
             if (after === this.deductions[oldpos - 1]) return; // identity
+            // Leaving its old place shrinks every folder that contained it.
+            this.removeDeductionFolderCount([name]);
             this.deductions.splice(oldpos, 1);
         }
         // insert

@@ -639,6 +639,7 @@ class LangMgr {
         "非法文件夹名称": "Invalid folder name",
         "找不到指定文件夹": "Cannot find specified folder",
         "该操作将删除文件夹，并将里面的内容散列在上级目录中，确定要删除<": "This operation will delete the folder and scatter its contents into the parent directory. Are you sure you want to delete <",
+        "推理规则文件夹的条目数不一致，列表可能显示错乱：": "Rule folder lengths are inconsistent; the list may display incorrectly: ",
         ">吗？": ">?",
         " 推理失败:": " deduction failed: ",
         "规则不存在": "Rule does not exist",
