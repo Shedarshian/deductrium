@@ -833,7 +833,7 @@ export const mapData = `
 :%,5$[[dRn]]解锁实数常数定义[n]如dR0、dR-0.3[n]将引入实数0r和-0.3r
 :dQ<=,1#$x@R, $y@R, $z@R ⊢[n]($x+$y)+$z = $x+($y+$z)[n]#d
 :%*,5$[[dR<=]]解锁实数的序关系谓词
-:%,1#x@R, y@R, x>=0r, y>=0r ⊢[n]{z@Q||~Em:En:(m@Q\\x&n@Q\\y&z=m*n)}@R[n]#d
+:%,1#x@R, y@R, x>=0r, y>=0r ⊢[n]{z@Q||(~0q<=z|Em:En:(m@x&n@y&0q<=m&0q<=n&z=m*n))}@R[n]#d
 :%,1$[[dR*]]解锁实数乘法运算
 :ddkeqv,3#Union(R)=Q[n]#p
 :%,1#$x@R, $y@R, $z@R,[n]$x>=0r, $y>=0r, $z>=0r ⊢[n]$x*($y+$z)=$x*$y+$x*$z[n]#d
